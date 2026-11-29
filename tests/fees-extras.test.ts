@@ -251,6 +251,21 @@ describe('receipt dates and the late fee', () => {
   });
 });
 
+describe('a backdated receipt after a later one', () => {
+  it('is checked against the late fee owed on its own date, not on the later receipt’s', async () => {
+    const e = await addStudent('Out Of Order');
+    await joinedEarly(e);
+    // Today's receipt clears almost everything, so what is left is a small amount.
+    const pending = (await fees(e)).position.pending;
+    expect((await pay(manager, e, pending - 500)).status).toBe(200);
+    // The rest is entered later, dated 2 April: nothing was late on that date, and today's
+    // receipt had not happened yet, so no late fee can be taken with it.
+    const res = await pay(manager, e, 500, { date: '2026-04-02', late_fee: 100 });
+    expect(res.status, JSON.stringify(res.data)).toBe(400);
+    expect(res.data.fields.late_fee).toBeTruthy();
+  });
+});
+
 describe('changing a student’s class', () => {
   it('sets the fees up again from the new class while nothing has been paid', async () => {
     const e = await addStudent('Moves Class', 4); // Class 1

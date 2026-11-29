@@ -521,8 +521,9 @@ routes.post('/receipts', requirePermission('fees.collect'), async (c) => {
     fees.plan,
     student,
     [
+      // Receipts dated after this one do not count: on this receipt's date they had not happened.
       ...fees.receipts
-        .filter((r) => !r.cancelled_at)
+        .filter((r) => !r.cancelled_at && r.date <= input.date)
         .map((r) => ({ date: r.date, settled: r.amount - r.late_fee + r.counter_discount })),
       { date: input.date, settled: cleared },
     ],
