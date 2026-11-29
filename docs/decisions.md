@@ -29,6 +29,15 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-11-29 — Transport without a rate card; audit fixes
+
+**Owner's request:** no rate card for transport; it is a fee like the others, 0 a month by default
+and changed per student. Source and destination stay, as two text boxes on the student's fees.
+The route list (API, page, menu entry) was removed; the table `transport_routes` and the column
+`student_fees.transport_route_id` stay in the schema, unused, because migration 0007 may already
+have run and a migration must not be edited (they are still in the backup list so a backup
+stays complete).
+
 ## 2026-11-27 — Late fee, transport, previous dues, cancelled registrations, report periods
 
 **Owner's requests** (answers to the questions asked first): cancel the _student's registration_;

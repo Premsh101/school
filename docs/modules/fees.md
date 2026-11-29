@@ -65,10 +65,11 @@ All of these live in one pure module, `src/shared/fees.ts`, with unit tests in
 - **Previous dues:** a one-time charge for what a student still owes from earlier years,
   entered when adding an Old student (or later under Edit fees). It is cleared before all
   other charges and can be discounted like any fee.
-- **Transport:** routes (start, end, monthly fee) are set up once by the admin under More →
-  Transport routes, per school. Choosing a route on a student's fees adds its fee to every
-  month (months and discount work as for the tuition). A month counts as paid only when the
-  tuition and the transport are both paid. The student keeps a copy of start and end.
+- **Transport** is a fee like the others: 0 a month until someone sets it on the student's
+  fees (Edit fees, or when adding the student), together with where the student travels from
+  and to (both are needed once the fee is more than 0). Months and discount work as for the
+  tuition. A month counts as paid only when the tuition and the transport are both paid.
+  There is no route list or rate card.
 - **Due as of today** = net one-time charges + net monthly fee × months started so far
   (the current month counts, never more than the student's months).
 - **Pending for the year** = net fee − paid − counter discounts.
@@ -126,7 +127,6 @@ All of these live in one pure module, `src/shared/fees.ts`, with unit tests in
   it, the student list to students who joined in it, class strength adds a Joined column, and the
   leavers list to those who left in it.
 - **Fee rate chart.**
-- **Transport routes** (More → Transport routes).
 
 ## Data
 
@@ -138,10 +138,10 @@ All of these live in one pure module, `src/shared/fees.ts`, with unit tests in
 - `receipts`: never deleted; `cancelled_at`, `cancelled_by_name`, `cancel_reason`;
   `late_fee` is the part of `amount` that is a late fee.
 - `student_fees` also has `late_fee_paid`, `late_fee_waived` (running totals) and
-  `transport_route_id`, `transport_from`, `transport_to`. `items` now always lists nine
+  `transport_from`, `transport_to` (`transport_route_id` and the table `transport_routes`
+  were an earlier design and are no longer used). `items` now always lists nine
   charges: `previous_dues` first, the six from the chart, `monthly`, `transport`.
 - `late_fee_waivers`: every waiver with amount, reason, who and when.
-- `transport_routes`: per school, start, end, monthly fee, open or closed.
 
 The lists, dashboard and reports work the position out in SQL (`positionSql` in
 `service.ts`) with the same rules as `feePosition()`; an API test checks they agree.
@@ -155,8 +155,7 @@ The lists, dashboard and reports work the position out in SQL (`positionSql` in
 | `PUT /students/:enrolmentId`, `POST /sync`                                                              | `fees.edit`       |
 | `POST /receipts/:id/cancel`                                                                             | `fees.cancel`     |
 | `POST /students/:enrolmentId/late-fee-waiver`                                                           | `fees.waive`      |
-| `GET /transport-routes`                                                                                 | `fees.view`       |
-| `POST /transport-routes`, `PUT /transport-routes/:id`, `PUT /rates`, `POST /rates/start`                | `fees.rates.edit` |
+| `PUT /rates`, `POST /rates/start`                                                                       | `fees.rates.edit` |
 
 ## Decisions made for the owner (change if wrong)
 

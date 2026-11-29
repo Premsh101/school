@@ -242,8 +242,8 @@ differ from Kamalganj; a new branch starts with a copy.
   that month's fee is unpaid, up to the day it is paid (no cap). Taken on the receipt next to the
   fees; admin and management can waive it, all or part, with a reason. Months before the student
   joined carry none. See `docs/modules/fees.md`.
-- **Previous dues** (Old students) are a one-time charge cleared first. **Transport**: the admin
-  sets up routes (start, end, monthly fee) per school; choosing one adds its fee to every month.
+- **Previous dues** (Old students) are a one-time charge cleared first. **Transport** is a fee like the
+  others (0 a month by default, set per student, with where they travel from and to); no rate card.
 - **Discount while paying** can be an overall discount on the total pending fees, or a discount
   on the payment itself.
 - **Cancel registration** (with reason): the student is marked as left with the reason on record.

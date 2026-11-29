@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { StudentFeeDetail, TransportRoute } from '../../shared/fees-api';
-import { formatINR } from '../../shared/format';
+import type { StudentFeeDetail } from '../../shared/fees-api';
 import type { StudentDetail } from '../../shared/types';
 import { api } from '../app/api';
 import { useBoot } from '../app/boot';
@@ -52,15 +51,9 @@ export function StudentFormPage() {
   // Fees that are not on the rate chart: dues from earlier years (old students) and transport.
   const canExtras = !editing && boot.modules.fees !== false && boot.can('fees.edit');
   const [previousDues, setPreviousDues] = useState('');
-  const [routeId, setRouteId] = useState('');
-  const routes = useQuery({
-    queryKey: ['fees', 'transport-routes'],
-    queryFn: () => api.get<TransportRoute[]>('/fees/transport-routes'),
-    enabled: canExtras,
-  });
-  const routeChoices = (routes.data ?? []).filter(
-    (x) => x.active && (!place.branch_id || x.branch_id === place.branch_id),
-  );
+  const [transportFee, setTransportFee] = useState('');
+  const [transportFrom, setTransportFrom] = useState('');
+  const [transportTo, setTransportTo] = useState('');
 
   const existing = useQuery({
     queryKey: ['student', id],
@@ -75,7 +68,7 @@ export function StudentFormPage() {
   }, [existing.data]);
 
   const dues = place.admission_type === 'old' ? Number(previousDues) || 0 : 0;
-  const route = routeChoices.find((x) => String(x.id) === routeId);
+  const transport = Number(transportFee) || 0;
   const save = useMutation({
     mutationFn: async () => {
       if (editing)
@@ -88,7 +81,7 @@ export function StudentFormPage() {
         session_id: boot.session?.id,
         enrolment: placeToInput(place),
       });
-      if (!canExtras || (dues <= 0 && !route)) return { res, extras: true };
+      if (!canExtras || (dues <= 0 && transport <= 0)) return { res, extras: true };
       // The student is saved; now add the previous dues and transport to their fees. If this
       // part fails the student is not lost: the fees can be completed under Edit fees.
       try {
@@ -98,15 +91,12 @@ export function StudentFormPage() {
         await api.put(`/fees/students/${enrolment.id}`, {
           months: fees.plan.months,
           discount_reason: fees.discount_reason,
-          transport_route_id: route ? route.id : null,
+          transport_from: transport > 0 ? transportFrom : '',
+          transport_to: transport > 0 ? transportTo : '',
           items: fees.plan.items.map((i) => ({
             type: i.type,
             amount:
-              i.type === 'previous_dues'
-                ? dues
-                : i.type === 'transport' && route
-                  ? route.monthly_fee
-                  : i.amount,
+              i.type === 'previous_dues' ? dues : i.type === 'transport' ? transport : i.amount,
             discount_type: i.discount_type,
             discount_value: i.discount_value,
           })),
@@ -234,18 +224,34 @@ export function StudentFormPage() {
               inputMode="numeric"
             />
           )}
-          {canExtras && routes.data && routeChoices.length > 0 && (
-            <SelectField
-              label={t('Transport route')}
-              hint={t('Leave empty if the student does not use school transport.')}
-              value={routeId}
-              placeholder={t('No transport')}
-              onChange={setRouteId}
-              options={routeChoices.map((x) => ({
-                value: String(x.id),
-                label: `${x.source} → ${x.destination} (${formatINR(x.monthly_fee)} ${t('a month')})`,
-              }))}
-            />
+          {canExtras && (
+            <>
+              <TextField
+                label={t('Transport fee a month (₹)')}
+                hint={t('Leave empty or 0 if the student does not use school transport.')}
+                value={transportFee}
+                onChange={(v) => setTransportFee(v.replace(/\D/g, '').slice(0, 7))}
+                inputMode="numeric"
+              />
+              {transport > 0 && (
+                <div className="grid2">
+                  <TextField
+                    label={t('Travels from')}
+                    value={transportFrom}
+                    onChange={setTransportFrom}
+                    maxLength={60}
+                    required
+                  />
+                  <TextField
+                    label={t('Travels to')}
+                    value={transportTo}
+                    onChange={setTransportTo}
+                    maxLength={60}
+                    required
+                  />
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

@@ -284,82 +284,85 @@ describe('overall discount while paying', () => {
 });
 
 describe('transport', () => {
-  let route: number;
-
-  it('lets only the admin set up routes, per school', async () => {
-    const body = {
-      branch_id: 1,
-      source: 'Kamalganj',
-      destination: 'Farrukhabad',
-      monthly_fee: 600,
-    };
-    expect((await accountant.post('/fees/transport-routes', body)).status).toBe(403);
-    expect((await manager.post('/fees/transport-routes', body)).status).toBe(403);
-    expect((await owner.post('/fees/transport-routes', body)).status).toBe(200);
-    expect((await owner.post('/fees/transport-routes', body)).status).toBe(409); // same start and end
-    const list = (await accountant.get('/fees/transport-routes')).data;
-    expect(list).toMatchObject([
-      { source: 'Kamalganj', destination: 'Farrukhabad', monthly_fee: 600, active: 1 },
-    ]);
-    route = list[0].id;
+  it('is an ordinary fee: 0 a month until someone sets it, and there is no route list', async () => {
+    const e = await addStudent('No Bus');
+    const d = await fees(e);
+    expect(d.plan.items.find((i: any) => i.type === 'transport')).toMatchObject({ amount: 0 });
+    expect(d.transport).toBeNull();
+    // The route list was dropped: nothing answers at the old addresses.
+    expect((await owner.get('/fees/transport-routes')).status).toBe(404);
     expect(
-      (await owner.put(`/fees/transport-routes/${route}`, { ...body, monthly_fee: 650 })).status,
-    ).toBe(200);
+      (
+        await owner.post('/fees/transport-routes', {
+          branch_id: 1,
+          source: 'A',
+          destination: 'B',
+          monthly_fee: 1,
+        })
+      ).status,
+    ).toBe(404);
   });
 
-  it('adds the route fee to every month of the student, with a discount like any fee', async () => {
+  it('adds the amount to every month, with from and to, and a discount like any fee', async () => {
     const e = await addStudent('Bus Rider');
     const d = await fees(e);
     const monthly = d.plan.items.find((i: any) => i.type === 'monthly').amount;
     const res = await owner.put(`/fees/students/${e}`, {
       months: 12,
       discount_reason: 'Sibling',
-      transport_route_id: route,
+      transport_from: 'Kamalganj',
+      transport_to: 'Farrukhabad',
       items: items(d, { transport: { amount: 650, discount_type: 'percent', discount_value: 20 } }),
     });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     const after = await fees(e);
-    expect(after.transport).toEqual({ route_id: route, from: 'Kamalganj', to: 'Farrukhabad' });
-    const net = monthly + 650 - 130;
+    expect(after.transport).toEqual({ from: 'Kamalganj', to: 'Farrukhabad' });
     expect(after.position.net).toBe(d.position.net + (650 - 130) * 12);
-    expect(after.quick.one_month).toBeLessThanOrEqual(net);
     // A month counts as paid only when tuition and transport are both paid.
     const firstMonth = after.plan.items.reduce(
       (sum: number, i: any) =>
         sum + (['monthly', 'transport'].includes(i.type) ? i.amount - i.discount : 0),
       0,
     );
-    expect(firstMonth).toBe(net);
+    expect(firstMonth).toBe(monthly + 650 - 130);
   });
 
-  it('needs a route of the student’s own school for a transport fee', async () => {
-    const e = await addStudent('No Route');
+  it('needs from and to once there is a transport fee, and forgets them when the fee is 0', async () => {
+    const e = await addStudent('Half Filled');
     const d = await fees(e);
-    const noRoute = await owner.put(`/fees/students/${e}`, {
+    const bad = await owner.put(`/fees/students/${e}`, {
       months: 12,
       items: items(d, { transport: { amount: 500 } }),
     });
-    expect(noRoute.status).toBe(400);
-    expect(noRoute.data.fields.transport_route_id).toBeTruthy();
-    expect(
-      (
-        await owner.put(`/fees/students/${e}`, {
-          months: 12,
-          transport_route_id: 9999,
-          items: items(d),
-        })
-      ).status,
-    ).toBe(400);
-    // Removing the route again clears source and destination.
-    expect(
-      (
-        await owner.put(`/fees/students/${e}`, {
-          months: 12,
-          transport_route_id: null,
-          items: items(d),
-        })
-      ).status,
-    ).toBe(200);
+    expect(bad.status).toBe(400);
+    expect(bad.data.fields).toMatchObject({
+      transport_from: expect.any(String),
+      transport_to: expect.any(String),
+    });
+    const half = await owner.put(`/fees/students/${e}`, {
+      months: 12,
+      transport_from: 'Bhojpur',
+      items: items(d, { transport: { amount: 500 } }),
+    });
+    expect(half.status).toBe(400);
+    expect(half.data.fields.transport_from).toBeUndefined();
+    expect(half.data.fields.transport_to).toBeTruthy();
+    const ok = await owner.put(`/fees/students/${e}`, {
+      months: 12,
+      transport_from: 'Bhojpur',
+      transport_to: 'School',
+      items: items(d, { transport: { amount: 500 } }),
+    });
+    expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+    expect((await fees(e)).transport).toEqual({ from: 'Bhojpur', to: 'School' });
+    // Setting the fee back to 0 clears where they travelled.
+    const zero = await owner.put(`/fees/students/${e}`, {
+      months: 12,
+      transport_from: 'Bhojpur',
+      transport_to: 'School',
+      items: items(d, { transport: { amount: 0 } }),
+    });
+    expect(zero.status).toBe(200);
     expect((await fees(e)).transport).toBeNull();
   });
 });

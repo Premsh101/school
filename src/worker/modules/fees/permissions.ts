@@ -5,7 +5,7 @@ export const FEES_PERMISSIONS: Permission[] = [
   'fees.collect', // take payments and print receipts
   'fees.edit', // a student's fees and discounts
   'fees.cancel', // cancel a receipt
-  'fees.rates.edit', // the rate chart and transport routes
+  'fees.rates.edit', // the rate chart
   'fees.waive', // waive a late fee
 ];
 

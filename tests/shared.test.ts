@@ -87,6 +87,16 @@ describe('csv', () => {
     ]);
     expect(parseCsv(toCsv([['a,b', 'c"d', null, 5]]))).toEqual([['a,b', 'c"d', '', '5']]);
   });
+
+  it('keeps a text cell from running as a formula in Excel, but leaves numbers alone', () => {
+    const out = toCsv([
+      ['=HYPERLINK("http://x")', '+91 98765', '-cmd', '@SUM(A1)', 'Asha', -500, 12],
+    ]);
+    expect(out).toBe(
+      `'=HYPERLINK(""http://x"")`.replace(/^/, '"').replace(/$/, '"') +
+        ",'+91 98765,'-cmd,'@SUM(A1),Asha,-500,12",
+    );
+  });
   it('maps headings to import fields', () => {
     const { rows, unknownHeadings, missingHeadings } = tableToImportRows([
       ['Adm No', 'Student Name', "Father's Name", 'Mobile', 'Class', 'Sec', 'Roll', 'Bus'],

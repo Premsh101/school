@@ -30,6 +30,8 @@ export function Layout() {
   const switchSchool = useMutation({
     mutationFn: (branchId: number | null) => api.post('/auth/school', { branch_id: branchId }),
     onSuccess: async () => {
+      // Lists from the school just left must not stay on screen while the new ones load.
+      client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'bootstrap' });
       await client.invalidateQueries();
       toast(t('School changed'));
     },

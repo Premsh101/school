@@ -29,7 +29,6 @@ import type {
   ReceiptDetail,
   ReceiptRow,
   StudentFeeDetail,
-  TransportRoute,
 } from '../../../shared/fees-api';
 import { formatINR } from '../../../shared/format';
 import { can } from '../../../shared/permissions';
@@ -46,7 +45,6 @@ import {
   ratesStartInput,
   receiptInput,
   studentFeesInput,
-  transportRouteInput,
 } from './schema';
 import {
   afterEnrolments,
@@ -178,7 +176,6 @@ interface FeeRow {
   counter_discount: number;
   late_fee_paid: number;
   late_fee_waived: number;
-  transport_route_id: number | null;
   transport_from: string;
   transport_to: string;
 }
@@ -204,7 +201,7 @@ async function loadStudentFees(
       db
         .prepare(
           `SELECT months, items, discount_reason, paid, counter_discount, late_fee_paid, late_fee_waived,
-                  transport_route_id, transport_from, transport_to FROM student_fees WHERE enrolment_id = ?`,
+                  transport_from, transport_to FROM student_fees WHERE enrolment_id = ?`,
         )
         .bind(enrolmentId),
       db
@@ -282,8 +279,8 @@ async function loadStudentFees(
     late_fee: late,
     waivers: waiverRes!.results as StudentFeeDetail['waivers'],
     transport:
-      raw.transport_route_id || raw.transport_from
-        ? { route_id: raw.transport_route_id, from: raw.transport_from, to: raw.transport_to }
+      raw.transport_from || raw.transport_to
+        ? { from: raw.transport_from, to: raw.transport_to }
         : null,
     receipts: receipts.reverse(),
     raw,
@@ -316,23 +313,21 @@ routes.put('/students/:id', requirePermission('fees.edit'), async (c) => {
       );
     }
   }
-  let route: { id: number; branch_id: number; source: string; destination: string } | null = null;
-  if (input.transport_route_id) {
-    route = await db
-      .prepare('SELECT id, branch_id, source, destination FROM transport_routes WHERE id = ?')
-      .bind(input.transport_route_id)
-      .first<{ id: number; branch_id: number; source: string; destination: string }>();
-    if (!route || route.branch_id !== current.student.branch_id)
-      throw new AppError(400, 'Choose a transport route of this student’s school.', {
-        transport_route_id: 'Not found',
-      });
-  } else if ((input.items.find((i) => i.type === 'transport')?.amount ?? 0) > 0) {
+  // Transport is an ordinary fee (0 a month until set). Where the student travels from and to
+  // is needed once there is a transport fee, and is dropped when the fee is 0.
+  const transportFee = input.items.find((i) => i.type === 'transport')?.amount ?? 0;
+  if (transportFee > 0 && (!input.transport_from || !input.transport_to)) {
     throw new AppError(
       400,
-      'Choose the transport route for the transport fee, or set the transport fee to 0.',
-      { transport_route_id: 'Choose a route' },
+      'Enter where the student travels from and to for the transport fee, or set the transport fee to 0.',
+      {
+        ...(input.transport_from ? {} : { transport_from: 'Enter the start' }),
+        ...(input.transport_to ? {} : { transport_to: 'Enter the end' }),
+      },
     );
   }
+  const transportFrom = transportFee > 0 ? input.transport_from : '';
+  const transportTo = transportFee > 0 ? input.transport_to : '';
   const plan: FeePlan = { items: withDiscounts(input.items), months: input.months };
   const totals = planTotals(plan);
   const hasDiscount = plan.items.some((i) => i.discount > 0);
@@ -346,7 +341,7 @@ routes.put('/students/:id', requirePermission('fees.edit'), async (c) => {
     db
       .prepare(
         `UPDATE student_fees SET months = ?, items = ?, one_time_gross = ?, one_time_net = ?, monthly_gross = ?, monthly_net = ?,
-                discount_reason = ?, transport_route_id = ?, transport_from = ?, transport_to = ?, updated_at = ?
+                discount_reason = ?, transport_route_id = NULL, transport_from = ?, transport_to = ?, updated_at = ?
           WHERE enrolment_id = ?`,
       )
       .bind(
@@ -357,9 +352,8 @@ routes.put('/students/:id', requirePermission('fees.edit'), async (c) => {
         totals.monthly_gross,
         totals.monthly_net,
         hasDiscount ? input.discount_reason : '',
-        route?.id ?? null,
-        route?.source ?? '',
-        route?.destination ?? '',
+        transportFrom,
+        transportTo,
         new Date().toISOString(),
         id,
       ),
@@ -711,84 +705,6 @@ routes.post('/students/:id/late-fee-waiver', requirePermission('fees.waive'), as
   ]);
   return c.json({ ok: true });
 });
-
-// ── Transport routes ────────────────────────────────────────────────────────
-
-routes.get('/transport-routes', requirePermission('fees.view'), async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT t.id, t.branch_id, t.source, t.destination, t.monthly_fee, t.active
-       FROM transport_routes t WHERE 1 ${scopeSql(c.get('user'), 't.branch_id')}
-      ORDER BY t.branch_id, t.source, t.destination`,
-  ).all<TransportRoute>();
-  return c.json<TransportRoute[]>(results);
-});
-
-async function saveRoute(c: Ctx, id: number | null) {
-  const db = c.env.DB;
-  const input = parse(transportRouteInput, await c.req.json());
-  assertBranch(c.get('user'), input.branch_id);
-  try {
-    if (id === null) {
-      await db.batch([
-        db
-          .prepare(
-            'INSERT INTO transport_routes (branch_id, source, destination, monthly_fee, active, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-          )
-          .bind(
-            input.branch_id,
-            input.source,
-            input.destination,
-            input.monthly_fee,
-            input.active ? 1 : 0,
-            new Date().toISOString(),
-          ),
-        audit(c, {
-          action: 'create',
-          entity: 'transport_route',
-          entity_id: 'last',
-          branch_id: input.branch_id,
-          summary: `Added transport route ${input.source} to ${input.destination} (${formatINR(input.monthly_fee)} a month)`,
-        }),
-      ]);
-    } else {
-      const [res] = await db.batch([
-        db
-          .prepare(
-            'UPDATE transport_routes SET source = ?, destination = ?, monthly_fee = ?, active = ? WHERE id = ? AND branch_id = ?',
-          )
-          .bind(
-            input.source,
-            input.destination,
-            input.monthly_fee,
-            input.active ? 1 : 0,
-            id,
-            input.branch_id,
-          ),
-        audit(c, {
-          action: 'update',
-          entity: 'transport_route',
-          entity_id: id,
-          branch_id: input.branch_id,
-          summary: `Changed transport route ${input.source} to ${input.destination}: ${formatINR(input.monthly_fee)} a month. Students already on it keep their fee until it is changed on their fees.`,
-        }),
-      ]);
-      if (!res!.meta.changes) throw notFound('Transport route');
-    }
-  } catch (e) {
-    if (e instanceof AppError) throw e;
-    if (String(e).includes('UNIQUE'))
-      throw new AppError(409, 'This school already has a route with the same start and end.', {
-        destination: 'Already used',
-      });
-    throw e;
-  }
-  return c.json({ ok: true });
-}
-
-routes.post('/transport-routes', requirePermission('fees.rates.edit'), (c) => saveRoute(c, null));
-routes.put('/transport-routes/:id', requirePermission('fees.rates.edit'), (c) =>
-  saveRoute(c, intParam(c.req.param('id'), 'Transport route')),
-);
 
 // ── Dashboard ───────────────────────────────────────────────────────────────
 

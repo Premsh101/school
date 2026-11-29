@@ -13,12 +13,13 @@ import {
   type DiscountType,
   type FeeItem,
 } from '../../../shared/fees';
-import type { StudentFeeDetail, TransportRoute } from '../../../shared/fees-api';
+import type { StudentFeeDetail } from '../../../shared/fees-api';
 import { api } from '../../app/api';
 import { t } from '../../app/i18n';
 import {
   Button,
   ErrorNote,
+  fieldErrors,
   Loading,
   PageHead,
   SelectField,
@@ -68,11 +69,8 @@ export function EditFeesPage() {
     queryKey: ['fees', 'student', id],
     queryFn: () => api.get<StudentFeeDetail>(`/fees/students/${id}`),
   });
-  const routes = useQuery({
-    queryKey: ['fees', 'transport-routes'],
-    queryFn: () => api.get<TransportRoute[]>('/fees/transport-routes'),
-  });
-  const [routeId, setRouteId] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [months, setMonths] = useState('12');
   const [reason, setReason] = useState('');
@@ -83,7 +81,8 @@ export function EditFeesPage() {
     setRows(toRows(detail.data.plan.items));
     setMonths(String(detail.data.plan.months));
     setReason(detail.data.discount_reason);
-    setRouteId(detail.data.transport?.route_id ? String(detail.data.transport.route_id) : '');
+    setFrom(detail.data.transport?.from ?? '');
+    setTo(detail.data.transport?.to ?? '');
   }, [detail.data]);
 
   const save = useMutation({
@@ -91,7 +90,8 @@ export function EditFeesPage() {
       api.put(`/fees/students/${id}`, {
         months: Number(months) || 0,
         discount_reason: reason,
-        transport_route_id: routeId ? Number(routeId) : null,
+        transport_from: from,
+        transport_to: to,
         items: toItems(rows),
       }),
     onSuccess: async () => {
@@ -111,16 +111,6 @@ export function EditFeesPage() {
   const change = (type: ChargeType, patch: Partial<Row>) =>
     setRows((old) => old.map((r) => (r.type === type ? { ...r, ...patch } : r)));
   const rate = d.rate;
-  // Routes of this student's school that are open, plus the one they already use.
-  const routeChoices = (routes.data ?? []).filter(
-    (x) => x.branch_id === d.student.branch_id && (x.active || String(x.id) === routeId),
-  );
-  const chooseRoute = (value: string) => {
-    setRouteId(value);
-    const route = routeChoices.find((x) => String(x.id) === value);
-    // Choosing a route fills in its monthly fee; choosing none takes the transport fee away.
-    change('transport', { amount: route ? String(route.monthly_fee) : '0' });
-  };
 
   return (
     <form
@@ -218,27 +208,11 @@ export function EditFeesPage() {
               </p>
             )}
             {r.type === 'transport' && (
-              <div style={{ gridColumn: '1 / -1' }}>
-                <SelectField
-                  label={t('Transport route')}
-                  hint={
-                    routeChoices.length === 0
-                      ? t(
-                          'No route is set up for this school yet. The admin adds routes under Transport routes.',
-                        )
-                      : t(
-                          'Where the student travels from and to. Choosing a route fills in its monthly fee.',
-                        )
-                  }
-                  value={routeId}
-                  placeholder={t('No transport')}
-                  onChange={chooseRoute}
-                  options={routeChoices.map((x) => ({
-                    value: String(x.id),
-                    label: `${x.source} → ${x.destination} (${inr(x.monthly_fee)})`,
-                  }))}
-                />
-              </div>
+              <p className="muted small fee-row-note">
+                {t(
+                  'Set the amount for each month (0 = no transport). Say where the student travels from and to.',
+                )}
+              </p>
             )}
             {r.type === 'practical' && rate && rate.practical_alt > 0 ? (
               <SelectField
@@ -290,6 +264,32 @@ export function EditFeesPage() {
           </div>
         );
       })}
+
+      {(Number(rows.find((r) => r.type === 'transport')?.amount) || 0) > 0 && (
+        <div className="card stack">
+          <h2>{t('Transport')}</h2>
+          <div className="grid2">
+            <TextField
+              label={t('Travels from')}
+              hint={t('For example the village or stop')}
+              value={from}
+              onChange={setFrom}
+              error={fieldErrors(save.error).transport_from}
+              maxLength={60}
+              required
+            />
+            <TextField
+              label={t('Travels to')}
+              hint={t('Usually the school')}
+              value={to}
+              onChange={setTo}
+              error={fieldErrors(save.error).transport_to}
+              maxLength={60}
+              required
+            />
+          </div>
+        </div>
+      )}
 
       <div className="card stack">
         <TextField

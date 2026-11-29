@@ -66,7 +66,7 @@ export interface StudentFeeDetail {
   late_fee: LateFee;
   waivers: { id: number; amount: number; reason: string; by_name: string; at: string }[];
   /** The transport route chosen for the student, if any. */
-  transport: { route_id: number | null; from: string; to: string } | null;
+  transport: { from: string; to: string } | null;
   /** Newest first, cancelled ones included. */
   receipts: ReceiptRow[];
 }
@@ -86,15 +86,6 @@ export interface CollectRow {
   overdue: number;
   /** Late fee owed now (0 for a student who has left). */
   late_fee: number;
-}
-
-export interface TransportRoute {
-  id: number;
-  branch_id: number;
-  source: string;
-  destination: string;
-  monthly_fee: number;
-  active: number;
 }
 
 export interface ReceiptDetail {
