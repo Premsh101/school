@@ -9,7 +9,7 @@ import {
 } from '../../shared/schemas';
 import type { Enrolment, Paged, Student, StudentDetail, StudentListRow } from '../../shared/types';
 import type { AppEnv, AuthUser, Ctx } from '../env';
-import { enrolmentHooks } from '../modules';
+import { enrolmentHooks, placeChangeHooks } from '../modules';
 import { audit } from './audit';
 import { assertBranch, branchScope, requirePermission, scopeSql } from './auth';
 import { AppError, intParam, notFound, parse } from './errors';
@@ -102,6 +102,18 @@ function assertStudentInScope(user: AuthUser, detail: StudentDetail): void {
 studentRoutes.get('/students/:id', requirePermission('students.view'), async (c) => {
   return c.json(await loadStudent(c, intParam(c.req.param('id'), 'Student')));
 });
+
+/** Two people giving the same roll number at the same moment: say so, instead of a server error. */
+function rollError(e: unknown): unknown {
+  if (e instanceof Error && /UNIQUE constraint failed: enrolments\./i.test(e.message)) {
+    return new AppError(
+      409,
+      'That roll number was just given to another student, or the student already has a class for this session. Reload the page and try again.',
+      { roll_no: 'Already used' },
+    );
+  }
+  return e;
+}
 
 /** Checks the section belongs to the branch and class, and the roll number is free. */
 async function checkPlace(
@@ -206,11 +218,13 @@ studentRoutes.post('/students', requirePermission('students.edit'), async (c) =>
     if (e instanceof Error && /UNIQUE constraint failed: students.admission_no/i.test(e.message)) {
       throw new AppError(
         409,
-        `Admission number ${admissionNo} is already used by another student. Enter a different one.`,
+        input.admission_no
+          ? `Admission number ${admissionNo} is already used by another student. Enter a different one.`
+          : 'Another student was added at the same moment and took that admission number. Tap Add student again.',
         { admission_no: 'Already used' },
       );
     }
-    throw e;
+    throw rollError(e);
   }
   const created = await db
     .prepare('SELECT id FROM students WHERE admission_no = ?')
@@ -279,33 +293,37 @@ studentRoutes.post('/students/:id/enrolments', requirePermission('students.edit'
   }
   await checkPlace(c, input, input.session_id);
   const now = new Date().toISOString();
-  await db.batch([
-    db
-      .prepare(
-        `INSERT INTO enrolments (student_id, session_id, branch_id, class_id, section_id, roll_no, admission_type, status, created_at, updated_at)
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO enrolments (student_id, session_id, branch_id, class_id, section_id, roll_no, admission_type, status, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'studying', ?, ?)`,
-      )
-      .bind(
-        id,
-        input.session_id,
-        input.branch_id,
-        input.class_id,
-        input.section_id,
-        input.roll_no,
-        input.admission_type,
-        now,
-        now,
-      ),
-    audit(c, {
-      action: 'create',
-      entity: 'enrolment',
-      entity_id: 'last',
-      branch_id: input.branch_id,
-      summary: `Enrolled ${detail.student.name} in a session`,
-      details: input,
-    }),
-    ...enrolmentHooks(c, input.session_id),
-  ]);
+        )
+        .bind(
+          id,
+          input.session_id,
+          input.branch_id,
+          input.class_id,
+          input.section_id,
+          input.roll_no,
+          input.admission_type,
+          now,
+          now,
+        ),
+      audit(c, {
+        action: 'create',
+        entity: 'enrolment',
+        entity_id: 'last',
+        branch_id: input.branch_id,
+        summary: `Enrolled ${detail.student.name} in a session`,
+        details: input,
+      }),
+      ...enrolmentHooks(c, input.session_id),
+    ]);
+  } catch (e) {
+    throw rollError(e);
+  }
   return c.json({ ok: true });
 });
 
@@ -332,42 +350,54 @@ studentRoutes.put('/enrolments/:id', requirePermission('students.edit'), async (
   }
   const result = input.result === undefined ? existing.result : input.result;
   const leaving = input.status === 'left' && existing.status !== 'left';
-  await db.batch([
-    db
-      .prepare(
-        `UPDATE enrolments SET branch_id = ?, class_id = ?, section_id = ?, roll_no = ?, admission_type = ?,
+  // A different class, school or new/old means different fees: the fees module sets them up again
+  // (or refuses if money has already been taken).
+  const placeChanged =
+    existing.branch_id !== input.branch_id ||
+    existing.class_id !== input.class_id ||
+    existing.admission_type !== input.admission_type;
+  const placeStatements = placeChanged ? await placeChangeHooks(c, id, existing.session_id) : [];
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE enrolments SET branch_id = ?, class_id = ?, section_id = ?, roll_no = ?, admission_type = ?,
                 status = ?, left_date = ?, result = ?, updated_at = ? WHERE id = ?`,
-      )
-      .bind(
-        input.branch_id,
-        input.class_id,
-        input.section_id,
-        input.roll_no,
-        input.admission_type,
-        input.status,
-        leftDate,
-        result,
-        new Date().toISOString(),
-        id,
-      ),
-    // Putting a student back as studying also takes back a cancelled registration.
-    db
-      .prepare(
-        `UPDATE enrolments SET cancelled_at = NULL, cancel_reason = NULL, cancelled_by_name = NULL
+        )
+        .bind(
+          input.branch_id,
+          input.class_id,
+          input.section_id,
+          input.roll_no,
+          input.admission_type,
+          input.status,
+          leftDate,
+          result,
+          new Date().toISOString(),
+          id,
+        ),
+      // Putting a student back as studying also takes back a cancelled registration.
+      db
+        .prepare(
+          `UPDATE enrolments SET cancelled_at = NULL, cancel_reason = NULL, cancelled_by_name = NULL
           WHERE id = ? AND status = 'studying' AND cancelled_at IS NOT NULL`,
-      )
-      .bind(id),
-    audit(c, {
-      action: 'update',
-      entity: 'enrolment',
-      entity_id: id,
-      branch_id: input.branch_id,
-      summary: leaving
-        ? `Marked ${existing.student_name} as left`
-        : `Edited class details of ${existing.student_name}`,
-      details: { before: existing, after: { ...input, left_date: leftDate, result } },
-    }),
-  ]);
+        )
+        .bind(id),
+      audit(c, {
+        action: 'update',
+        entity: 'enrolment',
+        entity_id: id,
+        branch_id: input.branch_id,
+        summary: leaving
+          ? `Marked ${existing.student_name} as left`
+          : `Edited class details of ${existing.student_name}`,
+        details: { before: existing, after: { ...input, left_date: leftDate, result } },
+      }),
+      ...placeStatements,
+    ]);
+  } catch (e) {
+    throw rollError(e);
+  }
   return c.json({ ok: true });
 });
 

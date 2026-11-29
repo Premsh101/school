@@ -65,7 +65,33 @@ describe('restoring a backup onto a new installation', () => {
     const boot = (await new Client().get('/bootstrap')).data;
     expect(boot.needs_setup).toBe(true);
     expect(boot.user).toBeNull();
-    expect((await new Client().post('/restore/begin')).status).toBe(200);
+    // An unfinished restore can be picked up again only by the admin who started it: anyone else
+    // could otherwise finish it with a login of their own.
+    const stranger = new Client();
+    expect((await stranger.post('/restore/begin')).status).toBe(403);
+    expect(
+      (await stranger.post('/restore/begin', { username: 'admin@sps.com', password: 'guess-1' }))
+        .status,
+    ).toBe(403);
+    const owner = await new Client().post('/restore/begin', {
+      username: 'Admin@SPS.com',
+      password: 'owner-own-pass-1',
+    });
+    expect(owner.status, JSON.stringify(owner.data)).toBe(200);
+    // Five wrong tries from one place stop further tries from it, even with the right password.
+    for (let i = 0; i < 5; i++)
+      await new Client().post('/restore/begin', {
+        username: 'admin@sps.com',
+        password: `wrong-${i}`,
+      });
+    expect(
+      (
+        await new Client().post('/restore/begin', {
+          username: 'admin@sps.com',
+          password: 'owner-own-pass-1',
+        })
+      ).status,
+    ).toBe(429);
     expect([401, 404]).toContain((await new Client().post('/setup', {})).status);
   });
 });

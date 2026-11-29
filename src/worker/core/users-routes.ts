@@ -103,6 +103,17 @@ userRoutes.put('/users/:id', async (c) => {
   if (self && (input.role !== actor.role || !input.active)) {
     throw new AppError(400, 'You cannot change your own role or switch off your own login.');
   }
+  if (existing.role === 'admin' && (input.role !== 'admin' || !input.active)) {
+    const others = await db
+      .prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND active = 1 AND id <> ?")
+      .bind(id)
+      .first<{ n: number }>();
+    if (!others || others.n === 0)
+      throw new AppError(
+        400,
+        'There must always be one admin who is switched on. Make someone else an admin first.',
+      );
+  }
   const schools = schoolsFor(input);
   const now = new Date().toISOString();
   const statements = [

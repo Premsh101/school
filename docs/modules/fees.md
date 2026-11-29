@@ -77,7 +77,13 @@ All of these live in one pure module, `src/shared/fees.ts`, with unit tests in
 - **Oldest first:** payments clear registration, admission, board, annual, practical,
   TBDB, then April, May, … Each month shows as Paid, Part paid, Due, Upcoming or Waived
   (months beyond the student's months, or with a 100% discount).
-- A payment cannot be more than pending. The receipt date cannot be in the future.
+- A payment cannot be more than pending. The receipt date cannot be in the future or before the
+  session began; an accountant may date it up to 7 days back, admin and management further (the
+  date decides how late a fee was paid). Saving the same form twice (a lost answer, a second
+  tap) gives back the first receipt: each form sends a one-time `request_id`.
+- A **discount with no money taken** is for admin and management only.
+- The late fee that can be taken on a receipt is what was owed on the receipt's date with that
+  payment counted, so a receipt dated in the past cannot collect more than was owed then.
   UPI, bank and cheque payments need a reference number.
 - **Receipt number** = branch code + running number per branch (`KMG-00163`). A cancelled
   receipt keeps its number; numbers are never reused.

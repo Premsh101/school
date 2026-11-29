@@ -64,6 +64,7 @@ describe('gender', () => {
       name: `Import ${line}`,
       class: '1',
       gender,
+      admission_type: 'new',
     });
     const res = await owner.post('/students/import', {
       branch_id: 1,
@@ -75,6 +76,30 @@ describe('gender', () => {
     expect(res.data.valid).toBe(2);
     expect(text).toMatch(/Use Male or Female/);
     expect(res.data.errors).toHaveLength(1);
+  });
+});
+
+describe('staff and their logins', () => {
+  it('shows which login a person uses only to whoever manages logins', async () => {
+    const users = (await owner.get('/users')).data as { id: number; username: string }[];
+    const login = users.find((u) => u.username === 'counter')!;
+    expect(
+      (await owner.post('/staff', { name: 'Counter Staff', branch_id: 1, user_id: login.id }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await owner.get('/staff')).data.find((s: any) => s.name === 'Counter Staff').username,
+    ).toBe('counter');
+    await addLogin(owner, {
+      username: 'mgr',
+      name: 'Mgr',
+      role: 'management',
+      password: 'mgr-pass-123',
+    });
+    const mgr = await signIn('mgr', 'mgr-pass-123', null);
+    const seen = (await mgr.get('/staff')).data.find((s: any) => s.name === 'Counter Staff');
+    expect(seen.user_id).toBe(login.id);
+    expect(seen.username).not.toBe('counter');
   });
 });
 

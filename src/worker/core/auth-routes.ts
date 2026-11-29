@@ -17,9 +17,16 @@ import {
 import { AppError, notFound, parse } from './errors';
 import { hashPassword, needsRehash, verifyPassword } from './password';
 
-export const MAX_FAILS_PER_USERNAME = 5;
+// Wrong passwords: 5 for one username from one place, 20 for one username from anywhere, 30
+// from one place. A stranger therefore cannot lock the admin out from their own phone (they
+// stop themselves after 5), yet guessing one login from many places is still slowed down.
+export const MAX_FAILS_PER_USERNAME_AND_IP = 5;
+export const MAX_FAILS_PER_USERNAME = 20;
 export const MAX_FAILS_PER_IP = 30;
 const WINDOW_SECONDS = 15 * 60;
+/** A well-formed hash of a password nobody has; only ever compared against, never accepted. */
+const DUMMY_HASH =
+  'pbkdf2-sha256$20000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
 // There is no sign-up. The first admin login comes with the app (migration 0003) and the
 // admin creates every other login under Logins.
@@ -139,7 +146,12 @@ authRoutes.post('/auth/login', async (c) => {
   const ip = c.req.header('cf-connecting-ip') ?? 'local';
   const now = Math.floor(Date.now() / 1000);
   const since = now - WINDOW_SECONDS;
-  const [byName, byIp, userRows] = await db.batch<Record<string, unknown>>([
+  const [byNameIp, byName, byIp, userRows] = await db.batch<Record<string, unknown>>([
+    db
+      .prepare(
+        'SELECT COUNT(*) AS n, MIN(at) AS first FROM login_attempts WHERE username = ? AND ip = ? AND at > ?',
+      )
+      .bind(username, ip, since),
     db
       .prepare(
         'SELECT COUNT(*) AS n, MIN(at) AS first FROM login_attempts WHERE username = ? AND at > ?',
@@ -152,10 +164,16 @@ authRoutes.post('/auth/login', async (c) => {
       .prepare('SELECT id, name, role, password_hash, active FROM users WHERE username = ?')
       .bind(username),
   ]);
+  const nameIpFails = byNameIp!.results[0] as { n: number; first: number | null };
   const nameFails = byName!.results[0] as { n: number; first: number | null };
   const ipFails = byIp!.results[0] as { n: number; first: number | null };
-  if (nameFails.n >= MAX_FAILS_PER_USERNAME || ipFails.n >= MAX_FAILS_PER_IP) {
-    const first = (nameFails.n >= MAX_FAILS_PER_USERNAME ? nameFails.first : ipFails.first) ?? now;
+  const blockedBy = [
+    { fails: nameIpFails, max: MAX_FAILS_PER_USERNAME_AND_IP },
+    { fails: nameFails, max: MAX_FAILS_PER_USERNAME },
+    { fails: ipFails, max: MAX_FAILS_PER_IP },
+  ].find((x) => x.fails.n >= x.max);
+  if (blockedBy) {
+    const first = blockedBy.fails.first ?? now;
     const minutes = Math.max(1, Math.ceil((first + WINDOW_SECONDS - now) / 60));
     throw new AppError(
       429,
@@ -164,8 +182,10 @@ authRoutes.post('/auth/login', async (c) => {
   }
   const user = userRows!.results[0] as
     { id: number; name: string; role: 'admin'; password_hash: string; active: number } | undefined;
-  // Unknown usernames skip the hash; the attempt limit above is what stops guessing.
-  const ok = user ? await verifyPassword(input.password, user.password_hash) : false;
+  // An unknown username is hashed against a fixed value too, so it takes as long to answer as a
+  // known one and the reply time does not tell a stranger which usernames exist.
+  const verified = await verifyPassword(input.password, user ? user.password_hash : DUMMY_HASH);
+  const ok = !!user && verified;
   if (!user || !ok || !user.active) {
     await db.batch([
       db

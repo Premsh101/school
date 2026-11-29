@@ -27,8 +27,10 @@ what a person cannot use.
   sections and reports. Admin and management may choose "All schools" and can switch school
   from the top bar without signing in again. An accountant can choose only a school assigned
   to them; if the admin moves them off that school, they are signed out.
-- **Sign-in limits:** 5 wrong passwords for a username within 15 minutes locks that username
-  for the rest of the 15 minutes. Changing a password signs the person out on other devices;
+- **Sign-in limits** (in 15 minutes): 5 wrong passwords for one username from one place, 20
+  for one username from anywhere, 30 from one place. So a stranger cannot lock the admin out
+  from their own phone, but guessing one login from many places is still slowed down. A wrong
+  username takes as long to answer as a wrong password. Changing a password signs the person out on other devices;
   an admin resetting someone's password signs them out everywhere.
 - **Sessions:** named like `2026-27`, starting in April. One is current. The session picker
   in the top bar lets anyone look at another year.
@@ -61,7 +63,17 @@ what a person cannot use.
 - **Activity log:** every create, update, import, promotion, backup download and restore is
   recorded with the person and time. Admin only. Entries cannot be changed.
 - **Backup:** admin downloads one JSON file. Restore (Backup page) works only before any
-  students are added; it replaces everything, including logins, with what is in the file.
+  students are added; it replaces everything, including logins, with what is in the file. If a
+  restore is started and not finished, there are no logins, and it can be picked up again only
+  by entering the username and password of the admin who started it (same wrong-password limit
+  as sign-in): without that, anyone could finish it with a login of their own. Do not leave a
+  restore half done.
+- **Changing a student's class, school or new/old** sets the fees up again from the new chart
+  row, but only while nothing has been paid or waived for that year; with receipts (even
+  cancelled ones) it is refused.
+- **Import:** the New or Old column must be filled (it decides the fees). Gender is Male or Female.
+- **Staff:** which login a person uses is shown only to whoever manages logins.
+- **Admin:** there must always be one admin who is switched on.
 
 ## Screens
 

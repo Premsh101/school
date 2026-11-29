@@ -31,6 +31,42 @@ dashboard proper graphs, filters and reports.
 
 ## 2026-11-29 — Transport without a rate card; audit fixes
 
+Three independent reviews (sign-in and access, money and data logic, the web app) were read and
+every finding checked in code before it was fixed. **Fixed:**
+
+- _Restore takeover:_ with no logins, anyone could call restore and load their own admin. A restore
+  now remembers the admin who started it (`restore_token_owner`, in the existing settings key
+  family that backups and restores already skip) and can be resumed only with that login, with
+  a try limit. Database error text is no longer returned by the restore.
+- _Sign-in lockout:_ the 5-per-username rule let anyone lock the admin out. Now 5 per (username, place),
+  20 per username overall, 30 per place. Unknown usernames are hashed too, so the reply time
+  does not reveal which usernames exist.
+- _Counter:_ a discount with no payment (my new feature) cleared dues for nothing and needed
+  no permission; it now needs `fees.waive`. A receipt can be dated 7 days back by an accountant, not
+  before the session. The late fee on a receipt is capped by what was owed on its date (a receipt dated
+  in April for an overdue student collected ₹4,650 of late fee that was never owed), and checked inside
+  the insert so two receipts at once cannot both take it.
+- _Double receipts:_ a form now carries a one-time id (migration 0008), so a repeated save returns the
+  first receipt.
+- _Class change:_ changing a class, school or new/old left the old class's fees in place; the fees
+  are now set up again (module hook `onEnrolmentPlaceChange`) or the change is refused once money has moved.
+- Discounts report ignored transport for all months but one; "Cancelled on" used the UTC date; a blank
+  New/Old in an import silently charged new-admission fees; roll-number and admission-number races
+  were server errors; fee sync crashed on a bad body; a last-admin check; staff pages showed the
+  username of a linked login to everyone; unknown /api addresses returned the web page with status 200.
+- _Web:_ CSV files could run formulas in Excel (text cells starting `= + - @` are now written as text);
+  no security headers (CSP, frame-ancestors, nosniff in `public/_headers`; `no-store` on every
+  API answer); lists from another school or the previous person could show for a moment after a school
+  switch or a 401 (the cache is emptied).
+  **Not changed, for the owner to decide:**
+- The first logins `admin@sps.com` / `admin@123` and `manager@sps.com` / `manager@123` are in the repository
+  (owner's choice). Until each is used once, anyone who knows the address and the password can set a new
+  one and take the login. Sign in to both and set your own passwords, or switch the manager login off.
+- Accountants can edit a student's fees and give discounts while collecting (documented earlier, logged in the
+  activity log). Taking `fees.edit` away from them, or capping counter discounts, is a policy choice.
+- Passwords use PBKDF2 with 20,000 rounds (the free plan's 10 ms CPU limit); a backup file contains the
+  password hashes and should be kept private.
+
 **Owner's request:** no rate card for transport; it is a fee like the others, 0 a month by default
 and changed per student. Source and destination stay, as two text boxes on the student's fees.
 The route list (API, page, menu entry) was removed; the table `transport_routes` and the column

@@ -67,6 +67,8 @@ export const receiptInput = z.object({
   mode: z.enum(PAYMENT_MODES),
   reference: z.string().trim().max(60).default(''),
   note: z.string().trim().max(200).default(''),
+  /** Sent once per form; a repeat of the same id returns the receipt already saved. */
+  request_id: z.string().trim().min(8).max(64).optional(),
 });
 
 export const cancelInput = z.object({

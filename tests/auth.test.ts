@@ -58,6 +58,43 @@ describe('sign in only, no sign up', () => {
     expect((await attempt(OWNER.password)).status).toBe(200);
   });
 
+  it('does not let one place lock a login out for everyone, yet slows guessing from many places', async () => {
+    await env.DB.prepare('DELETE FROM login_attempts').run();
+    const from = (ip: string, password: string) =>
+      app.request(
+        'http://localhost/api/auth/login',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+          body: JSON.stringify({ username: OWNER.username, password, branch_id: null }),
+        },
+        env,
+      );
+    for (let i = 0; i < 5; i++) expect((await from('203.0.113.9', 'nope')).status).toBe(401);
+    expect((await from('203.0.113.9', OWNER.password)).status).toBe(429); // that place is stopped
+    expect((await from('198.51.100.7', OWNER.password)).status).toBe(200); // the owner elsewhere is not
+    // 20 wrong passwords for one login from different places stop everyone for a while.
+    await env.DB.prepare('DELETE FROM login_attempts').run();
+    for (let i = 0; i < 20; i++) await from(`192.0.2.${i + 1}`, 'nope');
+    expect((await from('198.51.100.8', OWNER.password)).status).toBe(429);
+    await env.DB.prepare('DELETE FROM login_attempts').run();
+  });
+
+  it('answers an unknown username like a wrong password', async () => {
+    const res = await new Client().post('/auth/login', {
+      username: 'nobody@sps.com',
+      password: 'whatever-1',
+      branch_id: null,
+    });
+    const known = await new Client().post('/auth/login', {
+      username: OWNER.username,
+      password: 'whatever-1',
+      branch_id: null,
+    });
+    expect([res.status, res.data.error]).toEqual([known.status, known.data.error]);
+    await env.DB.prepare('DELETE FROM login_attempts').run();
+  });
+
   it('signs out everywhere else when the password changes', async () => {
     const phone = await signIn(OWNER.username, OWNER.password);
     const laptop = await signIn(OWNER.username, OWNER.password);

@@ -221,6 +221,81 @@ describe('late fee at the counter', () => {
   });
 });
 
+describe('receipt dates and the late fee', () => {
+  it('refuses a date before the session, and an accountant dating more than a week back', async () => {
+    const e = await addStudent('Back Dated');
+    const early = await pay(manager, e, 100, { date: '2026-03-31' });
+    expect(early.status).toBe(400);
+    expect(early.data.fields.date).toBeTruthy();
+    const week = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
+    const tooOld = await pay(accountant, e, 100, { date: week });
+    expect(tooOld.status).toBe(400);
+    expect(tooOld.data.error).toMatch(/7 days/);
+    expect((await pay(manager, e, 100, { date: week })).status).toBe(200);
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    expect((await pay(accountant, e, 100, { date: yesterday })).status).toBe(200);
+  });
+
+  it('collects no more late fee than was owed on the date of the receipt', async () => {
+    const e = await addStudent('Early Receipt');
+    await joinedEarly(e);
+    const d = await fees(e);
+    expect(d.late_fee.outstanding).toBeGreaterThan(0);
+    // Paid in full on 2 April, before any 20th: no late fee was ever owed, so none can be taken.
+    const res = await pay(manager, e, d.position.pending, { date: '2026-04-02', late_fee: 100 });
+    expect(res.status).toBe(400);
+    expect(res.data.fields.late_fee).toBeTruthy();
+    const ok = await pay(manager, e, d.position.pending, { date: '2026-04-02' });
+    expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+    expect((await fees(e)).late_fee.outstanding).toBe(0);
+  });
+});
+
+describe('changing a student’s class', () => {
+  it('sets the fees up again from the new class while nothing has been paid', async () => {
+    const e = await addStudent('Moves Class', 4); // Class 1
+    const before = await fees(e);
+    expect(before.plan.items.find((i: any) => i.type === 'monthly').amount).toBe(800);
+    const res = await owner.put(`/enrolments/${e}`, {
+      branch_id: 1,
+      class_id: 1, // Nursery: 700 a month
+      section_id: await sectionId(1, 1),
+      roll_no: null,
+      admission_type: 'new',
+      status: 'studying',
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const after = await fees(e);
+    expect(after.plan.items.find((i: any) => i.type === 'monthly').amount).toBe(700);
+    expect(after.position.net).toBeLessThan(before.position.net);
+  });
+
+  it('refuses once the student has receipts, and a roll number clash is a 409, not a crash', async () => {
+    const e = await addStudent('Has Receipt', 4);
+    expect((await pay(accountant, e, 500)).status).toBe(200);
+    const res = await owner.put(`/enrolments/${e}`, {
+      branch_id: 1,
+      class_id: 1,
+      section_id: await sectionId(1, 1),
+      roll_no: null,
+      admission_type: 'new',
+      status: 'studying',
+    });
+    expect(res.status).toBe(409);
+    expect(res.data.error).toMatch(/already has receipts/);
+    // Same class and type: nothing about the fees changes, so editing is fine.
+    const same = await owner.put(`/enrolments/${e}`, {
+      branch_id: 1,
+      class_id: 4,
+      section_id: await sectionId(1, 4),
+      roll_no: 77,
+      admission_type: 'new',
+      status: 'studying',
+    });
+    expect(same.status).toBe(200);
+  });
+});
+
 describe('overall discount while paying', () => {
   it('comes off the total pending fees, on top of the money taken', async () => {
     const e = await addStudent('Overall Discount');
@@ -243,11 +318,15 @@ describe('overall discount while paying', () => {
   it('takes a rupee discount with no payment at all', async () => {
     const e = await addStudent('Discount Only');
     const pending = (await fees(e)).position.pending;
-    const res = await pay(accountant, e, 0, {
+    const discountOnly = {
       discount_basis: 'total',
       counter_discount_type: 'amount',
       counter_discount_value: 750,
-    });
+    };
+    // Clearing dues for nothing is for admin and management, not the counter.
+    expect((await pay(accountant, e, 0, discountOnly)).status).toBe(403);
+    expect((await fees(e)).position.pending).toBe(pending);
+    const res = await pay(manager, e, 0, discountOnly);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     const d = await fees(e);
     expect(d.receipts[0]).toMatchObject({ amount: 0, counter_discount: 750 });
@@ -325,6 +404,12 @@ describe('transport', () => {
       0,
     );
     expect(firstMonth).toBe(monthly + 650 - 130);
+    // The discounts report counts transport for every month, like the fee register does.
+    const report = (await owner.get('/fees/reports/discounts?session_id=1')).data.rows.find(
+      (r: any) => r.name === 'Bus Rider' && r.fee_type === 'Transport',
+    );
+    expect(report).toMatchObject({ discount: 130 * 12 });
+    expect(report.given_as).toMatch(/every month/);
   });
 
   it('needs from and to once there is a transport fee, and forgets them when the fee is 0', async () => {
@@ -364,6 +449,40 @@ describe('transport', () => {
     });
     expect(zero.status).toBe(200);
     expect((await fees(e)).transport).toBeNull();
+  });
+});
+
+describe('saving the same receipt twice', () => {
+  it('gives the first receipt back when the same form is sent again', async () => {
+    const e = await addStudent('Double Tap');
+    const form = { request_id: 'form-1234-abcd', mode: 'cash' as const };
+    const first = await pay(accountant, e, 700, form);
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    const again = await pay(accountant, e, 700, form);
+    expect(again.status).toBe(200);
+    expect(again.data.id).toBe(first.data.id);
+    const d = await fees(e);
+    expect(d.receipts).toHaveLength(1);
+    expect(d.position.paid).toBe(700);
+    // A different form is a different payment.
+    expect((await pay(accountant, e, 300, { request_id: 'form-5678-efgh' })).status).toBe(200);
+    expect((await fees(e)).position.paid).toBe(1000);
+    // Two copies arriving at the same moment still record one receipt.
+    const e2 = await addStudent('Double Tap Together');
+    const both = await Promise.all([
+      pay(accountant, e2, 400, { request_id: 'form-same-time' }),
+      pay(accountant, e2, 400, { request_id: 'form-same-time' }),
+    ]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect((await fees(e2)).receipts).toHaveLength(1);
+  });
+});
+
+describe('other checks', () => {
+  it('refuses a fee sync with no or a bad body instead of crashing', async () => {
+    expect((await owner.post('/fees/sync', { session_id: 'x' })).status).toBe(400);
+    expect((await owner.post('/fees/sync', {})).status).toBe(400);
+    expect((await owner.post('/fees/sync', { session_id: 1 })).status).toBe(200);
   });
 });
 

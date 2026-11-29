@@ -145,7 +145,7 @@ export async function runReport(
         col('reason', 'Reason'),
       ];
       sql = `SELECT r.date, r.receipt_no, s.name, ${CLASS_LABEL} AS class, r.amount, r.mode, r.collected_by_name AS collected_by,
-                    substr(r.cancelled_at, 1, 10) AS cancelled_on, r.cancelled_by_name AS cancelled_by, r.cancel_reason AS reason
+                    date(r.cancelled_at, '+330 minutes') AS cancelled_on, r.cancelled_by_name AS cancelled_by, r.cancel_reason AS reason
              ${receiptJoins} ${receiptWhere} AND r.cancelled_at IS NOT NULL ORDER BY r.date, r.id`;
       args = receiptArgs;
       break;
@@ -244,8 +244,8 @@ export async function runReport(
       ];
       sql = `SELECT s.name, ${CLASS_LABEL} AS class, CASE j.value->>'type' ${labels} END AS fee_type,
                     CASE j.value->>'discount_type' WHEN 'percent' THEN (j.value->>'discount_value') || '%' ELSE '₹' || (j.value->>'discount_value') END
-                      || CASE WHEN j.value->>'type' = 'monthly' THEN ' every month' ELSE '' END AS given_as,
-                    (j.value->>'discount') * CASE WHEN j.value->>'type' = 'monthly' THEN f.months ELSE 1 END AS discount,
+                      || CASE WHEN j.value->>'type' IN ('monthly', 'transport') THEN ' every month' ELSE '' END AS given_as,
+                    (j.value->>'discount') * CASE WHEN j.value->>'type' IN ('monthly', 'transport') THEN f.months ELSE 1 END AS discount,
                     f.discount_reason AS reason, cl.sort_order AS o1, sec.name AS o2, s.name AS o3
                ${STUDENT_JOINS} JOIN json_each(f.items) j ${studentWhere} AND j.value->>'discount' > 0${
                  hasRange

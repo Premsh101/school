@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
 import type { AuditRow, Paged } from '../../shared/types';
-import type { AppEnv } from '../env';
+import type { AppEnv, Ctx } from '../env';
 import { modules } from '../modules';
 import { audit } from './audit';
 import { can } from '../../shared/permissions';
 import { currentUser, requirePermission } from './auth';
 import { AppError } from './errors';
-import { newToken } from './password';
+import { MAX_FAILS_PER_USERNAME_AND_IP } from './auth-routes';
+import { newToken, verifyPassword } from './password';
 
 /** Core tables in the order they must be restored (parents before children). */
 const CORE_TABLES = [
@@ -93,12 +94,15 @@ export const restoreRoutes = new Hono<AppEnv>();
 
 /**
  * Starts a restore. Allowed only before the school has any real students (demo schools do not
- * count), so live data can never be
- * overwritten by mistake: by the signed-in admin on a new installation, or by anyone when no
- * login exists at all (a restore that was started and not finished).
+ * count), so live data can never be overwritten by mistake: by the signed-in admin on a new
+ * installation, or, when no login exists because a restore was started and not finished, by
+ * whoever started it: they must give that admin's username and password again. Otherwise
+ * anyone on the internet could finish the restore with a login of their own.
  */
 restoreRoutes.post('/restore/begin', async (c) => {
   const db = c.env.DB;
+  const body = (await c.req.json().catch(() => ({}))) as { username?: unknown; password?: unknown };
+  let owner: { username: string; password_hash: string } | null = null;
   const [users, students] = await db.batch([
     db.prepare('SELECT COUNT(*) AS n FROM users'),
     // Students of demo schools are sample data and do not count.
@@ -109,7 +113,15 @@ restoreRoutes.post('/restore/begin', async (c) => {
     ),
   ]);
   const noLogins = (users!.results[0] as { n: number }).n === 0;
-  if (!noLogins) {
+  if (noLogins) {
+    const started = await db
+      .prepare("SELECT value FROM settings WHERE key = 'restore_token_owner'")
+      .first<{ value: string }>();
+    if (started) {
+      owner = JSON.parse(started.value) as { username: string; password_hash: string };
+      await assertRestoreOwner(c, owner, body);
+    }
+  } else {
     const user = await currentUser(c);
     if (!user || user.must_change_password || !can(user.role, 'backup.manage')) {
       throw new AppError(403, 'Only the admin can restore a backup. Sign in as the admin first.');
@@ -120,6 +132,12 @@ restoreRoutes.post('/restore/begin', async (c) => {
         'A backup can only be restored before any students are added, so that live data is never overwritten.',
       );
     }
+    // Remember who started it: only they can pick it up again if it is not finished.
+    const row = await db
+      .prepare('SELECT username, password_hash FROM users WHERE id = ?')
+      .bind(user.id)
+      .first<{ username: string; password_hash: string }>();
+    owner = row ?? null;
   }
   const token = newToken();
   // Everything that came with the app (school, branches, session, fee chart, the admin login)
@@ -137,9 +155,50 @@ restoreRoutes.post('/restore/begin', async (c) => {
     db
       .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('restore_token_at', ?)")
       .bind(String(Date.now())),
+    ...(owner
+      ? [
+          db
+            .prepare(
+              "INSERT OR REPLACE INTO settings (key, value) VALUES ('restore_token_owner', ?)",
+            )
+            .bind(JSON.stringify(owner)),
+        ]
+      : []),
   ]);
   return c.json({ token, tables: backupTables() });
 });
+
+/** Checks the admin login that started an unfinished restore, with the same limit as sign-in. */
+async function assertRestoreOwner(
+  c: Ctx,
+  owner: { username: string; password_hash: string },
+  body: { username?: unknown; password?: unknown },
+): Promise<void> {
+  const db = c.env.DB;
+  const ip = c.req.header('cf-connecting-ip') ?? 'local';
+  const now = Math.floor(Date.now() / 1000);
+  const tries = await db
+    .prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND at > ?')
+    .bind(ip, now - 15 * 60)
+    .first<{ n: number }>();
+  if ((tries?.n ?? 0) >= MAX_FAILS_PER_USERNAME_AND_IP)
+    throw new AppError(429, 'Too many wrong attempts. Wait 15 minutes and try again.');
+  const ok =
+    typeof body.username === 'string' &&
+    typeof body.password === 'string' &&
+    body.username.trim().toLowerCase() === owner.username.toLowerCase() &&
+    (await verifyPassword(body.password, owner.password_hash));
+  if (!ok) {
+    await db
+      .prepare('INSERT INTO login_attempts (username, ip, at) VALUES (?, ?, ?)')
+      .bind(owner.username.toLowerCase(), ip, now)
+      .run();
+    throw new AppError(
+      403,
+      'To finish this restore, enter the username and password of the admin login that started it.',
+    );
+  }
+}
 
 async function assertRestoreToken(db: D1Database, token: unknown): Promise<void> {
   const { results } = await db
@@ -185,9 +244,11 @@ restoreRoutes.post('/restore/chunk', async (c) => {
       .bind(JSON.stringify(clean))
       .run();
   } catch (e) {
+    // The database's own message is kept out of the answer: it names tables and columns.
+    console.error(e);
     throw new AppError(
       400,
-      `Could not restore "${table}": ${e instanceof Error ? e.message : 'unknown error'}. Check that the file is a backup from this app.`,
+      `Could not restore "${table}". Check that the file is a backup from this app, then start the restore again.`,
     );
   }
   return c.json({ ok: true });
