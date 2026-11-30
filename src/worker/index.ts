@@ -17,8 +17,9 @@ import type { AppEnv } from './env';
 import { modules, registerModules } from './modules';
 import { feesModule } from './modules/fees';
 import { hrModule } from './modules/hr';
+import { timetableModule } from './modules/timetable';
 
-registerModules([feesModule, hrModule]);
+registerModules([feesModule, hrModule, timetableModule]);
 
 const api = new Hono<AppEnv>();
 

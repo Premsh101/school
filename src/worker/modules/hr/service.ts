@@ -108,3 +108,41 @@ export const SLIP_COLUMNS = `p.id, p.staff_id, s.name AS staff_name, s.designati
   p.paid_date, p.mode, p.reference, p.note, p.paid_by_name, p.cancelled_at, p.cancelled_by_name, p.cancel_reason`;
 
 export const monthRange = (month: string) => ({ from: monthStart(month), to: monthEnd(month) });
+
+// ── For other modules (the timetable uses these to know who is away) ────────
+
+/** The name of the day off, if a date is a Sunday or a holiday of the school. */
+export async function dayOffName(
+  db: D1Database,
+  branchId: number,
+  date: string,
+): Promise<string | null> {
+  const holiday = await db
+    .prepare('SELECT name FROM holidays WHERE branch_id = ? AND date = ?')
+    .bind(branchId, date)
+    .first<{ name: string }>();
+  if (holiday) return holiday.name;
+  return new Date(`${date}T00:00:00Z`).getUTCDay() === 0 ? 'Sunday' : null;
+}
+
+/** Staff of a school who are absent or on leave on a date, with the reason in words. */
+export async function staffAwayOn(
+  db: D1Database,
+  branchId: number,
+  date: string,
+): Promise<{ staff_id: number; reason: string }[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT a.staff_id,
+              CASE a.status WHEN 'absent' THEN 'Absent' WHEN 'half' THEN 'Half day'
+                   WHEN 'half_leave' THEN 'Half day: ' || COALESCE(lt.name, 'leave')
+                   ELSE COALESCE(lt.name, 'On leave') END AS reason
+         FROM staff_attendance a JOIN staff s ON s.id = a.staff_id AND s.branch_id = ?1
+         LEFT JOIN leave_requests lr ON lr.id = a.leave_request_id
+         LEFT JOIN leave_types lt ON lt.id = lr.leave_type_id
+        WHERE a.date = ?2 AND a.status <> 'present'`,
+    )
+    .bind(branchId, date)
+    .all<{ staff_id: number; reason: string }>();
+  return results;
+}
