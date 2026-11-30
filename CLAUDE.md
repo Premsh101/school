@@ -19,9 +19,10 @@ It grows module by module:
 | 2a | Staff: attendance, holidays, leave, salary and payslips (module `hr`, see docs/modules/hr.md) | built |
 | 2b | Student attendance (module `attendance`, see docs/modules/attendance.md) | built |
 | 3a | Timetable and arrangements (module `timetable`, see docs/modules/timetable.md) | built |
+| 3c | Exams and marks: papers, marks entry, results, report card (module `marks`, see docs/modules/marks.md) | built |
 | 3b | Lectures: lecture log, syllabus progress | later |
 | 4 | Student leave notes (staff leave is built in 2a) | later |
-| 5+ | Ideas only: exams and results, parent portal, SMS/WhatsApp alerts | not planned |
+| 5+ | Ideas only: parent portal, SMS/WhatsApp alerts | not planned |
 
 Build **only the phase you are asked for**. Design phase 0 so later modules plug
 in without rewriting it.
@@ -153,7 +154,8 @@ Every module exports a manifest so the shell can show it without hard-coding:
   - **Admin**: everything, all schools; the only role that creates logins, edits branches,
     sessions, settings and the fee rate chart, sees the activity log and takes backups.
   - **Management**: the daily work of all schools: students, import, promotion, staff,
-    sections, fees (collect, edit student fees, cancel receipts), staff attendance and leave.
+    sections, fees (collect, edit student fees, cancel receipts), staff attendance and leave,
+    student attendance, timetable, exams and marks.
     Salaries are for the admin only.
   - **Accountant**: fees in their assigned school(s); can look students up but not edit them.
   - Later phases (attendance, lectures, leave) may add teacher and staff roles; roles are

@@ -29,6 +29,39 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-11-30 — Exams and marks (module `marks`)
+
+Owner's request: "students marks". The owner has not yet said how the school grades, so:
+
+- **Subjects are per class per exam**, with full and pass marks, not a fixed school-wide list;
+  a new exam offers the class's last set. Marks may be whole or half (stored as a number, not
+  money).
+- **Pass = every subject at or above its pass marks**; absent fails that subject and counts 0.
+  Grades follow the common nine-point bands (A1 91+ ... D 33+, E below). Rank is within the
+  class-section among those who passed. All of it is one pure module, so the school's own
+  rule (for example grace marks, or pass on the total) is a small change.
+- **Results are worked out when read**, never stored, so a corrected mark changes total, grade
+  and rank everywhere at once. A class's sheet is 5 queries in one batch.
+- Results have their own page with Excel and print rather than the general Reports page,
+  because they need an exam to be chosen first.
+
+## 2026-11-30 — Review of the staff, timetable and attendance modules
+
+Two independent reviews (server, screens) found real bugs; all fixed, the server ones with tests.
+
+- Server: an advance could be taken back twice by two payslips saved together; a person made
+  inactive lost their last month's pay row; a holiday added after leave, or a leave type
+  switched between paid and unpaid, changed past pay (the paid flag is now kept on each leave
+  request); arrangements stayed after the timetable changed; days before the joining date were
+  paid; weekday exceptions were left behind when the every-day entry changed; a period with
+  classes could be turned into a break.
+- Screens: the school picker now follows the top bar; the advance to take back follows what is
+  owed; a clash warning is cleared when the choice changes; the timetable prints whole;
+  `Button` keeps a class passed to it; an emptied date box is ignored; a reason field replaces
+  the browser prompt when cancelling an advance.
+- The local browser-check script now builds the app first; before that it could run against an
+  old build.
+
 ## 2026-11-30 — Student attendance (module `attendance`)
 
 - **Exceptions only.** One `att_days` row per class per day says the class was marked; `att_marks`

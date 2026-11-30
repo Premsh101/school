@@ -3,6 +3,7 @@ import type { ReportDef } from '../../shared/reports';
 import { attendanceWebModule } from './attendance';
 import { feesWebModule } from './fees';
 import { hrWebModule } from './hr';
+import { marksWebModule } from './marks';
 import { timetableWebModule } from './timetable';
 
 /**
@@ -45,4 +46,5 @@ export const webModules: WebModule[] = [
   attendanceWebModule,
   hrWebModule,
   timetableWebModule,
+  marksWebModule,
 ];

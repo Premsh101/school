@@ -2117,3 +2117,146 @@ button.tt-cell:focus-visible {
     padding: 1px;
   }
 }
+
+/* Exams and marks */
+.paper-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 76px 44px;
+  gap: 8px;
+  align-items: end;
+}
+.paper-row .btn {
+  min-height: 44px;
+}
+.marks-entry {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.marks-entry li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 76px 48px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.marks-entry .roll {
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+}
+.marks-entry .grow {
+  display: grid;
+  min-width: 0;
+}
+.marks-entry .grow strong,
+.marks-entry .grow small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.marks-entry small {
+  color: var(--muted);
+}
+.marks-entry input {
+  min-height: 44px;
+  width: 100%;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1rem;
+}
+.marks-entry input[aria-invalid='true'] {
+  border-color: var(--overdue);
+  color: var(--overdue);
+}
+.marks-entry .btn {
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.marks-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.marks-table th small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.marks-table td.low {
+  color: var(--overdue);
+  font-weight: 700;
+}
+.report-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+}
+.card-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+}
+.card-signs {
+  display: none;
+}
+@media print {
+  .report-card {
+    border: 0;
+    padding: 0;
+    max-width: none;
+  }
+  .card-signs {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 48px;
+  }
+  .card-signs span {
+    border-top: 1px solid #000;
+    padding-top: 4px;
+    min-width: 28%;
+    text-align: center;
+  }
+  .marks-table td.low {
+    color: #000;
+    text-decoration: underline;
+  }
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.card-head img {
+  border-radius: 50%;
+  flex: none;
+}
+.card-head div {
+  display: grid;
+  min-width: 0;
+}
+.card-head span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.marks-table th,
+.marks-table td {
+  padding: 8px 10px;
+}
+.report-card .marks-table {
+  width: 100%;
+}
+.report-card .marks-table th,
+.report-card .marks-table td {
+  padding: 8px 6px;
+}
