@@ -53,5 +53,5 @@ CREATE TABLE tt_away (
   branch_id INTEGER NOT NULL REFERENCES branches(id),
   date TEXT NOT NULL,
   staff_id INTEGER NOT NULL REFERENCES staff(id),
-  PRIMARY KEY (date, staff_id)
+  PRIMARY KEY (branch_id, date, staff_id)
 );

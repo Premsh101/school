@@ -90,12 +90,11 @@ export async function assertMonthsOpen(
 export const unpaidUnitsSql = (from: string, to: string) => `(
   SELECT COALESCE(SUM(CASE a.status
            WHEN 'absent' THEN 2 WHEN 'half' THEN 1
-           WHEN 'leave' THEN CASE WHEN COALESCE(lt.paid, 1) = 1 THEN 0 ELSE 2 END
-           WHEN 'half_leave' THEN CASE WHEN COALESCE(lt.paid, 1) = 1 THEN 0 ELSE 1 END
+           WHEN 'leave' THEN CASE WHEN COALESCE(lr.paid, 1) = 1 THEN 0 ELSE 2 END
+           WHEN 'half_leave' THEN CASE WHEN COALESCE(lr.paid, 1) = 1 THEN 0 ELSE 1 END
            ELSE 0 END), 0)
     FROM staff_attendance a
     LEFT JOIN leave_requests lr ON lr.id = a.leave_request_id
-    LEFT JOIN leave_types lt ON lt.id = lr.leave_type_id
    WHERE a.staff_id = s.id AND a.date BETWEEN ${from} AND ${to})`;
 
 /** Advances given and not yet taken back from salary, for a staff member (alias s). */

@@ -7,6 +7,7 @@ import {
   leaveUnits,
   salaryFor,
   unitsAsDays,
+  unitsBeforeJoining,
   unpaidUnits,
   workingDays,
 } from '../src/shared/hr';
@@ -522,5 +523,193 @@ describe('staff reports', () => {
       { name: 'Bala Teacher', monthly_salary: 31000, deduction: 500, net: 30500 },
     ]);
     expect((await owner.get('/hr/reports/advances')).data.rows).toEqual([]);
+  });
+});
+
+describe('fixes found in review', () => {
+  it('does not pay the days before a person joined', async () => {
+    expect(unitsBeforeJoining(null, '2026-11')).toBe(0);
+    expect(unitsBeforeJoining('2026-10-15', '2026-11')).toBe(0);
+    expect(unitsBeforeJoining('2026-11-01', '2026-11')).toBe(0);
+    expect(unitsBeforeJoining('2026-11-16', '2026-11')).toBe(30); // 15 days
+    expect(unitsBeforeJoining('2026-12-01', '2026-11')).toBe(60); // the whole month
+    const res = await owner.post('/staff', {
+      name: 'Late Joiner',
+      branch_id: 1,
+      joining_date: '2026-10-16',
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const late = (await env.DB.prepare("SELECT id FROM staff WHERE name = 'Late Joiner'").first<{
+      id: number;
+    }>())!.id;
+    await owner.put(`/hr/salary/staff/${late}`, { monthly_salary: 31000 });
+    // Not marked before joining; October pays 16 of 31 days; September not at all.
+    expect(
+      (await mark(manager, '2026-10-05', [{ staff_id: late, status: 'absent' }])).data.saved,
+    ).toBe(0);
+    expect((await sheet()).find((r) => r.staff_id === late)).toMatchObject({
+      unpaid_units: 30,
+      deduction: 15000,
+    });
+    const sept = await owner.post('/hr/salary/slips', {
+      staff_id: late,
+      month: '2026-09',
+      paid_date: '2026-11-01',
+      mode: 'cash',
+    });
+    expect(sept.status).toBe(400);
+    expect(sept.data.error).toMatch(/joined on 2026-10-16/);
+  });
+
+  it('pays the last month of someone who has been switched off', async () => {
+    const res = await owner.post('/staff', { name: 'Leaving Soon', branch_id: 1 });
+    expect(res.status).toBe(200);
+    const row = (await env.DB.prepare("SELECT id FROM staff WHERE name = 'Leaving Soon'").first<{
+      id: number;
+    }>())!;
+    await owner.put(`/hr/salary/staff/${row.id}`, { monthly_salary: 12000 });
+    await env.DB.prepare('UPDATE staff SET active = 0 WHERE id = ?').bind(row.id).run();
+    const pay = await owner.post('/hr/salary/slips', {
+      staff_id: row.id,
+      month: '2026-10',
+      paid_date: '2026-11-01',
+      mode: 'cash',
+    });
+    expect(pay.status, JSON.stringify(pay.data)).toBe(200);
+  });
+
+  it('cannot take the same advance back twice when two payslips are saved together', async () => {
+    const res = await owner.post('/staff', { name: 'Two Slips', branch_id: 1 });
+    expect(res.status).toBe(200);
+    const id = (await env.DB.prepare("SELECT id FROM staff WHERE name = 'Two Slips'").first<{
+      id: number;
+    }>())!.id;
+    await owner.put(`/hr/salary/staff/${id}`, { monthly_salary: 31000 });
+    await owner.post('/hr/salary/advances', { staff_id: id, date: '2026-09-01', amount: 5000 });
+    const pay = (month: string) =>
+      owner.post('/hr/salary/slips', {
+        staff_id: id,
+        month,
+        advance_recovered: 5000,
+        paid_date: '2026-11-01',
+        mode: 'cash',
+      });
+    const both = await Promise.all([pay('2026-09'), pay('2026-10')]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const due = await env.DB.prepare(
+      'SELECT COALESCE(SUM(advance_recovered), 0) AS n FROM salary_slips WHERE staff_id = ? AND cancelled_at IS NULL',
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(due!.n).toBe(5000);
+  });
+
+  it('keeps past pay the same when a leave type is later made unpaid', async () => {
+    const res = await owner.post('/staff', { name: 'Type Flip', branch_id: 1 });
+    expect(res.status).toBe(200);
+    const id = (await env.DB.prepare("SELECT id FROM staff WHERE name = 'Type Flip'").first<{
+      id: number;
+    }>())!.id;
+    await owner.put(`/hr/salary/staff/${id}`, { monthly_salary: 31000 });
+    const sl = await typeId('SL');
+    expect(
+      (
+        await manager.post('/hr/leave/requests', {
+          staff_id: id,
+          leave_type_id: sl,
+          from_date: '2026-10-22',
+          to_date: '2026-10-23',
+          approve: true,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await sheet()).find((r) => r.staff_id === id).unpaid_units).toBe(0);
+    expect(
+      (
+        await owner.put(`/hr/leave/types/${sl}`, {
+          code: 'SL',
+          name: 'Sick leave',
+          yearly_days: 6,
+          paid: false,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await sheet()).find((r) => r.staff_id === id).unpaid_units).toBe(0); // still paid, as when it was taken
+    await owner.put(`/hr/leave/types/${sl}`, {
+      code: 'SL',
+      name: 'Sick leave',
+      yearly_days: 6,
+      paid: true,
+    });
+    // A leave type that does not exist: 404 and nothing in the activity log.
+    const before = (await env.DB.prepare('SELECT COUNT(*) AS n FROM audit_log').first<{
+      n: number;
+    }>())!.n;
+    expect(
+      (
+        await owner.put('/hr/leave/types/99999', {
+          code: 'ZZ',
+          name: 'Nope',
+          yearly_days: 1,
+          paid: true,
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (await env.DB.prepare('SELECT COUNT(*) AS n FROM audit_log').first<{ n: number }>())!.n,
+    ).toBe(before);
+  });
+
+  it('gives a day of leave back when that day becomes a holiday', async () => {
+    const res = await owner.post('/staff', { name: 'Holiday Leave', branch_id: 1 });
+    expect(res.status).toBe(200);
+    const id = (await env.DB.prepare("SELECT id FROM staff WHERE name = 'Holiday Leave'").first<{
+      id: number;
+    }>())!.id;
+    await owner.put(`/hr/salary/staff/${id}`, { monthly_salary: 31000 });
+    const lwp = await typeId('LWP');
+    // Three days without pay, 12 to 14 November 2026 (Thursday to Saturday); one day on the 17th.
+    expect(
+      (
+        await manager.post('/hr/leave/requests', {
+          staff_id: id,
+          leave_type_id: lwp,
+          from_date: '2026-11-12',
+          to_date: '2026-11-14',
+          approve: true,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await manager.post('/hr/leave/requests', {
+          staff_id: id,
+          leave_type_id: lwp,
+          from_date: '2026-11-17',
+          to_date: '2026-11-17',
+          approve: true,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await sheet('2026-11')).find((r) => r.staff_id === id).unpaid_units).toBe(8);
+    expect(
+      (
+        await manager.post('/hr/holidays', {
+          branch_ids: [1],
+          date: '2026-11-13',
+          name: 'Local holiday',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await manager.post('/hr/holidays', { branch_ids: [1], date: '2026-11-17', name: 'Another' }))
+        .status,
+    ).toBe(200);
+    expect((await sheet('2026-11')).find((r) => r.staff_id === id).unpaid_units).toBe(4);
+    const list = (await manager.get('/hr/leave/requests?staff_id=' + id)).data;
+    expect(list.map((r: any) => [r.from_date, r.units, r.status])).toEqual([
+      ['2026-11-17', 2, 'cancelled'],
+      ['2026-11-12', 4, 'approved'],
+    ]);
   });
 });

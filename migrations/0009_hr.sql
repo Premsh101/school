@@ -32,6 +32,9 @@ CREATE TABLE leave_requests (
   from_date TEXT NOT NULL,
   to_date TEXT NOT NULL,
   half_day INTEGER NOT NULL DEFAULT 0,
+  -- Whether the leave was paid, copied from the type when entered, so changing a leave type
+  -- later never changes the pay of months gone by.
+  paid INTEGER NOT NULL DEFAULT 1,
   units INTEGER NOT NULL CHECK (units > 0),   -- half-day units of working days
   reason TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),

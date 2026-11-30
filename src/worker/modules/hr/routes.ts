@@ -9,6 +9,7 @@ import {
   leaveUnits,
   salaryFor,
   unitsAsDays,
+  unitsBeforeJoining,
   workingDays,
   type AttendanceDay,
   type Holiday,
@@ -133,6 +134,7 @@ routes.put('/attendance', requirePermission('hr.attendance'), async (c) => {
         `INSERT INTO staff_attendance (staff_id, date, status, marked_by_name, updated_at)
          SELECT s.id, ?1, j.value->>'status', ?2, ?3
            FROM json_each(?4) j JOIN staff s ON s.id = j.value->>'staff_id' AND s.branch_id = ?5
+            AND (s.joining_date IS NULL OR s.joining_date <= ?1)
           WHERE true
          ON CONFLICT (staff_id, date) DO UPDATE
             SET status = excluded.status, marked_by_name = excluded.marked_by_name, updated_at = excluded.updated_at
@@ -182,6 +184,9 @@ routes.post('/holidays', requirePermission('hr.attendance'), async (c) => {
          ON CONFLICT (branch_id, date) DO UPDATE SET name = excluded.name`,
       )
       .bind(branches, input.date, input.name, new Date().toISOString()),
+    // Leave that covers the new holiday no longer uses a day of leave on it (in months not yet
+    // paid): a one-day leave on that date is cancelled, longer leave gets the day back.
+    ...holidayLeaveStatements(db, branches, input.date),
     // Marks made by hand on that day no longer mean anything (nobody is absent on a holiday),
     // except where that month's salary is already paid.
     db
@@ -202,6 +207,35 @@ routes.post('/holidays', requirePermission('hr.attendance'), async (c) => {
   ]);
   return c.json({ ok: true });
 });
+
+function holidayLeaveStatements(
+  db: D1Database,
+  branches: string,
+  date: string,
+): D1PreparedStatement[] {
+  const rows = `SELECT a.leave_request_id FROM staff_attendance a JOIN staff s ON s.id = a.staff_id
+      WHERE a.date = ?2 AND a.leave_request_id IS NOT NULL
+        AND s.branch_id IN (SELECT value FROM json_each(?1))
+        AND NOT EXISTS (SELECT 1 FROM salary_slips p WHERE p.staff_id = a.staff_id
+                         AND p.month = substr(?2, 1, 7) AND p.cancelled_at IS NULL)`;
+  const cost = `(CASE WHEN half_day = 1 THEN 1 ELSE 2 END)`;
+  return [
+    db
+      .prepare(
+        `UPDATE leave_requests SET status = 'cancelled', decision_note = 'The day became a holiday'
+          WHERE id IN (${rows}) AND units <= ${cost}`,
+      )
+      .bind(branches, date),
+    db
+      .prepare(
+        `UPDATE leave_requests SET units = units - ${cost} WHERE id IN (${rows}) AND units > ${cost}`,
+      )
+      .bind(branches, date),
+    db
+      .prepare(`DELETE FROM staff_attendance WHERE date = ?2 AND leave_request_id IN (${rows})`)
+      .bind(branches, date),
+  ];
+}
 
 routes.delete('/holidays/:id', requirePermission('hr.attendance'), async (c) => {
   const db = c.env.DB;
@@ -234,6 +268,8 @@ routes.get('/leave/types', requirePermission('hr.leave'), async (c) => {
 async function saveLeaveType(c: Ctx, id: number | null) {
   const db = c.env.DB;
   const input = parse(leaveTypeInput, await c.req.json());
+  if (id !== null && !(await db.prepare('SELECT 1 FROM leave_types WHERE id = ?').bind(id).first()))
+    throw notFound('Leave type');
   const values = [
     input.code,
     input.name,
@@ -277,7 +313,7 @@ routes.put('/leave/types/:id', requirePermission('hr.settings'), (c) =>
 );
 
 const REQUEST_SELECT = `SELECT r.id, r.staff_id, s.name AS staff_name, s.branch_id, r.leave_type_id, lt.name AS leave_type,
-  lt.paid, r.from_date, r.to_date, r.half_day, r.units, r.reason, r.status, r.created_by_name, r.created_at,
+  r.paid, r.from_date, r.to_date, r.half_day, r.units, r.reason, r.status, r.created_by_name, r.created_at,
   r.decided_by_name, r.decision_note
   FROM leave_requests r JOIN staff s ON s.id = r.staff_id JOIN leave_types lt ON lt.id = r.leave_type_id`;
 
@@ -318,10 +354,12 @@ function approveStatements(
   return [
     db
       .prepare(
-        `UPDATE leave_requests SET status = 'approved', decided_by_name = ?2, decided_at = ?3, decision_note = ?4
+        `UPDATE leave_requests SET status = 'approved', decided_by_name = ?2, decided_at = ?3, decision_note = ?4,
+                units = MAX(1, ?5)
           WHERE id = ?1 AND status = 'pending'`,
       )
-      .bind(request.id, user.name, now, note),
+      // Holidays may have been added since the leave was entered: count the days again.
+      .bind(request.id, user.name, now, note, request.half_day ? 1 : days.length * 2),
     // The leave replaces whatever was marked by hand on those days.
     db
       .prepare(
@@ -421,8 +459,8 @@ routes.post('/leave/requests', requirePermission('hr.leave'), async (c) => {
   const now = new Date().toISOString();
   const insert = db
     .prepare(
-      `INSERT INTO leave_requests (staff_id, leave_type_id, session_id, from_date, to_date, half_day, units, reason, status, created_by_name, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      `INSERT INTO leave_requests (staff_id, leave_type_id, session_id, from_date, to_date, half_day, units, reason, status, created_by_name, created_at, paid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
     )
     .bind(
       staff.id,
@@ -435,6 +473,7 @@ routes.post('/leave/requests', requirePermission('hr.leave'), async (c) => {
       input.reason,
       user.name,
       now,
+      type.paid,
     );
   const log = audit(c, {
     action: 'create',
@@ -610,17 +649,21 @@ async function sheetRows(
     `SELECT s.id AS staff_id, s.name, s.designation, s.branch_id, s.joining_date,
             COALESCE(p.monthly_salary, 0) AS monthly,
             ${unpaidUnitsSql('?1', '?2')} AS unpaid_units,
-            (SELECT COUNT(*) FROM staff_attendance a WHERE a.staff_id = s.id AND a.date BETWEEN ?1 AND ?2) AS marked,
+            (SELECT COUNT(*) FROM staff_attendance a WHERE a.staff_id = s.id AND a.date BETWEEN ?1 AND MIN(?2, ?6)) AS marked,
             ${advanceDueSql} AS advance_due
        FROM staff s LEFT JOIN staff_pay p ON p.staff_id = s.id
       WHERE (?3 IS NULL OR s.branch_id = ?3) AND (?4 IS NULL OR s.id = ?4)
-        AND (s.active = 1 OR EXISTS (SELECT 1 FROM salary_slips x WHERE x.staff_id = s.id AND x.month = ?5))
+        AND (s.active = 1 OR ?4 IS NOT NULL OR EXISTS (SELECT 1 FROM salary_slips x WHERE x.staff_id = s.id AND x.month = ?5))
         ${scopeSql(c.get('user'), 's.branch_id')}
       ORDER BY s.name LIMIT 500`,
   )
-    .bind(from, to, filter.branchId ?? null, filter.staffId ?? null, month)
+    .bind(from, to, filter.branchId ?? null, filter.staffId ?? null, month, todayIST())
     .all<SheetQueryRow>();
-  return results;
+  // The days of the month before the person joined are not paid.
+  return results.map((r) => ({
+    ...r,
+    unpaid_units: r.unpaid_units + unitsBeforeJoining(r.joining_date, month),
+  }));
 }
 
 routes.get('/salary/sheet', requirePermission('hr.salary'), async (c) => {
@@ -697,6 +740,12 @@ routes.post('/salary/slips', requirePermission('hr.salary'), async (c) => {
       paid_date: 'In the future',
     });
   const [row] = await sheetRows(c, input.month, { staffId: staff.id });
+  if (row && row.joining_date && row.joining_date > monthRange(input.month).to)
+    throw new AppError(
+      400,
+      `${staff.name} joined on ${row.joining_date}, after ${input.month}, so there is no salary for that month.`,
+      { month: 'Before joining' },
+    );
   if (!row || row.monthly <= 0)
     throw new AppError(
       400,
@@ -736,7 +785,11 @@ routes.post('/salary/slips', requirePermission('hr.salary'), async (c) => {
         .prepare(
           `INSERT INTO salary_slips (staff_id, branch_id, month, monthly_salary, days_in_month, unpaid_units, deduction,
                   advance_recovered, other_deduction, bonus, net, paid_date, mode, reference, note, paid_by_name, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           -- The advance is checked again inside the insert, so two payslips saved at the same
+           -- moment cannot both take back the same advance.
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17
+            WHERE ?8 <= (SELECT COALESCE(SUM(amount), 0) FROM salary_advances WHERE staff_id = ?1 AND cancelled_at IS NULL)
+                      - (SELECT COALESCE(SUM(advance_recovered), 0) FROM salary_slips WHERE staff_id = ?1 AND cancelled_at IS NULL)`,
         )
         .bind(
           staff.id,
@@ -773,6 +826,11 @@ routes.post('/salary/slips', requirePermission('hr.salary'), async (c) => {
       );
     throw e;
   }
+  if (!res!.meta.changes)
+    throw new AppError(
+      409,
+      'The advance owed changed just now, maybe from another screen. Reload the page and check before paying again.',
+    );
   return c.json({ ok: true, id: res!.meta.last_row_id });
 });
 
@@ -887,7 +945,10 @@ routes.post('/salary/advances/:id/cancel', requirePermission('hr.salary'), async
   await db.batch([
     db
       .prepare(
-        'UPDATE salary_advances SET cancelled_at = ?, cancelled_by_name = ?, cancel_reason = ? WHERE id = ? AND cancelled_at IS NULL',
+        `UPDATE salary_advances SET cancelled_at = ?1, cancelled_by_name = ?2, cancel_reason = ?3
+          WHERE id = ?4 AND cancelled_at IS NULL
+            AND amount <= (SELECT COALESCE(SUM(amount), 0) FROM salary_advances x WHERE x.staff_id = salary_advances.staff_id AND x.cancelled_at IS NULL)
+                        - (SELECT COALESCE(SUM(advance_recovered), 0) FROM salary_slips p WHERE p.staff_id = salary_advances.staff_id AND p.cancelled_at IS NULL)`,
       )
       .bind(new Date().toISOString(), c.get('user').name, input.reason, id),
     audit(c, {

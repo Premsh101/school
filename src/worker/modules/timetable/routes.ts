@@ -46,6 +46,8 @@ const entryInput = z.object({
   subject: z.string().trim().max(40).default(''),
   staff_id: id.nullable().default(null),
   staff2_id: id.nullable().default(null),
+  /** On a weekday: drop that day's own cell, so the day follows "Every day" again. */
+  reset: z.boolean().default(false),
   /** Save even though the teacher already has another class in that period (combined classes). */
   allow_clash: z.boolean().default(false),
 });
@@ -152,6 +154,12 @@ routes.post('/periods', requirePermission('timetable.edit'), async (c) => {
     )
     .bind(input.branch_id, input.label, input.is_break ? 1 : 0, input.starts, input.ends)
     .run();
+  await audit(c, {
+    action: 'create',
+    entity: 'timetable_period',
+    branch_id: input.branch_id,
+    summary: `Added period ${input.label}`,
+  }).run();
   return c.json({ ok: true });
 });
 
@@ -171,6 +179,19 @@ routes.put('/periods/:id', requirePermission('timetable.edit'), async (c) => {
   // `move`: -1 = one place earlier, 1 = one place later.
   const move = body.move === -1 || body.move === 1 ? body.move : 0;
   const db = c.env.DB;
+  if (input.is_break && !row.is_break) {
+    const used = await db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM tt_entries WHERE period_id = ? AND (subject <> '' OR staff_id IS NOT NULL OR staff2_id IS NOT NULL)",
+      )
+      .bind(row.id)
+      .first<{ n: number }>();
+    if (used && used.n > 0)
+      throw new AppError(
+        409,
+        `Period ${row.label} has classes in the timetable, so it cannot become a break. Clear its classes first.`,
+      );
+  }
   const statements = [
     db
       .prepare('UPDATE tt_periods SET label = ?, is_break = ?, starts = ?, ends = ? WHERE id = ?')
@@ -187,6 +208,15 @@ routes.put('/periods/:id', requirePermission('timetable.edit'), async (c) => {
       );
     }
   }
+  statements.push(
+    audit(c, {
+      action: 'update',
+      entity: 'timetable_period',
+      entity_id: row.id,
+      branch_id: row.branch_id,
+      summary: `Changed period ${row.label}${input.label !== row.label ? ` to ${input.label}` : ''}`,
+    }),
+  );
   await db.batch(statements);
   return c.json({ ok: true });
 });
@@ -196,7 +226,7 @@ routes.delete('/periods/:id', requirePermission('timetable.edit'), async (c) => 
   const db = c.env.DB;
   const used = await db
     .prepare(
-      `SELECT (SELECT COUNT(*) FROM tt_entries WHERE period_id = ?1)
+      `SELECT (SELECT COUNT(*) FROM tt_entries WHERE period_id = ?1 AND (subject <> '' OR staff_id IS NOT NULL OR staff2_id IS NOT NULL))
             + (SELECT COUNT(*) FROM tt_arrangements WHERE period_id = ?1) AS n`,
     )
     .bind(row.id)
@@ -206,7 +236,18 @@ routes.delete('/periods/:id', requirePermission('timetable.edit'), async (c) => 
       409,
       `Period ${row.label} is used in the timetable, so it cannot be removed. Clear its classes first, or rename it.`,
     );
-  await db.prepare('DELETE FROM tt_periods WHERE id = ?').bind(row.id).run();
+  await db.batch([
+    // Empty "free on this day" rows do not count as use and go with the period.
+    db.prepare('DELETE FROM tt_entries WHERE period_id = ?').bind(row.id),
+    db.prepare('DELETE FROM tt_periods WHERE id = ?').bind(row.id),
+    audit(c, {
+      action: 'delete',
+      entity: 'timetable_period',
+      entity_id: row.id,
+      branch_id: row.branch_id,
+      summary: `Removed period ${row.label}`,
+    }),
+  ]);
   return c.json({ ok: true });
 });
 
@@ -255,7 +296,7 @@ routes.put('/entries', requirePermission('timetable.edit'), async (c) => {
       .bind(input.section_id, input.branch_id),
     db.prepare('SELECT id FROM academic_sessions WHERE id = ?').bind(input.session_id),
     db
-      .prepare('SELECT id, name FROM staff WHERE branch_id = ?1 AND id IN (?2, ?3)')
+      .prepare('SELECT id, name FROM staff WHERE branch_id = ?1 AND active = 1 AND id IN (?2, ?3)')
       .bind(input.branch_id, input.staff_id ?? 0, input.staff2_id ?? 0),
   ]);
   const periodRow_ = period!.results[0] as { label: string; is_break: number } | undefined;
@@ -291,11 +332,34 @@ routes.put('/entries', requirePermission('timetable.edit'), async (c) => {
   const everyDay = entries.some(
     (e) => e.weekday === 0 && e.period_id === input.period_id && e.section_id === input.section_id,
   );
+  const cellName = `${periodRow_.label}`;
+  const log = (what: string) =>
+    audit(c, {
+      action: 'update',
+      entity: 'timetable',
+      branch_id: input.branch_id,
+      summary: `Timetable, period ${cellName}${input.weekday ? ` (weekday ${input.weekday})` : ''}: ${what}`,
+      details: { section_id: input.section_id, subject: input.subject, staff: wanted },
+    });
+  if (input.reset && input.weekday > 0) {
+    await db.batch([
+      db.prepare(`DELETE FROM tt_entries WHERE ${where}`).bind(...keys),
+      log('back to the every-day class'),
+    ]);
+    return c.json({ ok: true });
+  }
   if (empty && !(input.weekday > 0 && everyDay)) {
-    await db
-      .prepare(`DELETE FROM tt_entries WHERE ${where}`)
-      .bind(...keys)
-      .run();
+    await db.batch([
+      db.prepare(`DELETE FROM tt_entries WHERE ${where}`).bind(...keys),
+      // With the every-day class gone, "free on this day" rows for it mean nothing.
+      db
+        .prepare(
+          `DELETE FROM tt_entries WHERE session_id = ?1 AND period_id = ?3 AND section_id = ?4 AND ?2 = 0
+              AND weekday > 0 AND subject = '' AND staff_id IS NULL AND staff2_id IS NULL`,
+        )
+        .bind(...keys),
+      log('cleared'),
+    ]);
     return c.json({ ok: true });
   }
   if (!empty && !input.allow_clash) {
@@ -315,23 +379,25 @@ routes.put('/entries', requirePermission('timetable.edit'), async (c) => {
       );
     }
   }
-  await db
-    .prepare(
-      `INSERT INTO tt_entries (branch_id, session_id, weekday, period_id, class_id, section_id, subject, staff_id, staff2_id, updated_at)
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO tt_entries (branch_id, session_id, weekday, period_id, class_id, section_id, subject, staff_id, staff2_id, updated_at)
        VALUES (?5, ?1, ?2, ?3, ?6, ?4, ?7, ?8, ?9, ?10)
        ON CONFLICT (session_id, weekday, period_id, section_id) DO UPDATE
           SET subject = excluded.subject, staff_id = excluded.staff_id, staff2_id = excluded.staff2_id, updated_at = excluded.updated_at`,
-    )
-    .bind(
-      ...keys,
-      input.branch_id,
-      sectionRow.class_id,
-      input.subject,
-      input.staff_id,
-      input.staff2_id,
-      now,
-    )
-    .run();
+      )
+      .bind(
+        ...keys,
+        input.branch_id,
+        sectionRow.class_id,
+        input.subject,
+        input.staff_id,
+        input.staff2_id,
+        now,
+      ),
+    log(empty ? 'free on this day' : `${input.subject || 'class'} saved`),
+  ]);
   return c.json({ ok: true });
 });
 
@@ -386,6 +452,28 @@ async function arrangementDay(c: Ctx, branchId: number, date: string): Promise<A
   const away = new Set(reasons.keys());
   const day = dayOff ? [] : resolveDay(entries, weekdayOf(date));
   const countOf = new Map(counts.results.map((r) => [r.id, r.n]));
+  // An arrangement only stands while its teacher is away and still has that class that day.
+  const stands = (a: { period_id: number; section_id: number; absent_staff_id: number }) =>
+    away.has(a.absent_staff_id) &&
+    day.some(
+      (e) =>
+        e.period_id === a.period_id &&
+        e.section_id === a.section_id &&
+        teachersOf(e).includes(a.absent_staff_id),
+    );
+  const stale = saved.results.filter((a) => !stands(a));
+  if (stale.length > 0) {
+    await db.batch(
+      stale.map((a) =>
+        db
+          .prepare(
+            'DELETE FROM tt_arrangements WHERE branch_id = ? AND date = ? AND period_id = ? AND section_id = ? AND absent_staff_id = ?',
+          )
+          .bind(branchId, date, a.period_id, a.section_id, a.absent_staff_id),
+      ),
+    );
+    saved.results = saved.results.filter(stands);
+  }
   const covering = new Map<number, number[]>();
   for (const a of saved.results) {
     if (!a.substitute_staff_id) continue;
@@ -465,8 +553,10 @@ routes.post('/away', requirePermission('timetable.arrange'), async (c) => {
     .bind(input.branch_id, input.date, input.staff_id)
     .run();
   if (!res.meta.changes) {
-    const there = await c.env.DB.prepare('SELECT 1 FROM tt_away WHERE date = ? AND staff_id = ?')
-      .bind(input.date, input.staff_id)
+    const there = await c.env.DB.prepare(
+      'SELECT 1 FROM tt_away WHERE branch_id = ? AND date = ? AND staff_id = ?',
+    )
+      .bind(input.branch_id, input.date, input.staff_id)
       .first();
     if (!there) throw notFound('Staff member');
   }
@@ -501,6 +591,8 @@ routes.put('/arrangements', requirePermission('timetable.arrange'), async (c) =>
   const row = day.away
     .find((a) => a.staff_id === input.absent_staff_id)
     ?.periods.find((p) => p.period_id === input.period_id && p.section_id === input.section_id);
+  // Nothing to clear if it is no longer waiting (it was removed when the teacher came back).
+  if (!row && !input.substitute_staff_id) return c.json({ ok: true });
   if (!row)
     throw new AppError(
       409,

@@ -444,3 +444,98 @@ describe('timetable reports', () => {
     expect((await counter.get('/timetable/reports/workload')).status).toBe(403);
   });
 });
+
+describe('fixes found in review', () => {
+  it('drops an arrangement when the teacher turns out not to be away', async () => {
+    const day_ = '2026-10-12'; // a Monday
+    expect(
+      (await manager.post('/timetable/away', { branch_id: 1, date: day_, staff_id: staff.Neha }))
+        .status,
+    ).toBe(200);
+    const body = {
+      branch_id: 1,
+      date: day_,
+      period_id: P('I'),
+      section_id: c2,
+      absent_staff_id: staff.Neha,
+    };
+    expect(
+      (await manager.put('/timetable/arrangements', { ...body, substitute_staff_id: staff.Saloni }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await manager.post('/timetable/away', { branch_id: 1, date: day_, staff_id: staff.Govind }))
+        .status,
+    ).toBe(200);
+    // Neha is back: her arrangement goes, and Saloni is free again for Govind's class in period I.
+    await env.DB.prepare('DELETE FROM tt_away WHERE staff_id = ? AND date = ?')
+      .bind(staff.Neha, day_)
+      .run();
+    const d = await day(day_);
+    expect(d.away.map((a: any) => a.name)).toEqual(['Govind']);
+    expect(d.away[0].periods[0].free.map((t: any) => t.name)).toContain('Saloni');
+    expect(
+      await env.DB.prepare('SELECT COUNT(*) AS n FROM tt_arrangements WHERE date = ?')
+        .bind(day_)
+        .first(),
+    ).toEqual({ n: 0 });
+    // Clearing something that is already gone is not an error.
+    expect(
+      (await manager.put('/timetable/arrangements', { ...body, substitute_staff_id: null })).status,
+    ).toBe(200);
+  });
+
+  it('lets a weekday go back to the every-day class, and cleans up when the class is cleared', async () => {
+    const cell = { period_id: P('IX'), section_id: c3 };
+    expect((await put(manager, { ...cell, subject: 'Art', staff_id: staff.Suman })).status).toBe(
+      200,
+    );
+    expect((await put(manager, { ...cell, weekday: 2 })).status).toBe(200); // free on Tuesday
+    expect(
+      resolveDay((await grid()).entries as any[], 2).some((x: any) => x.period_id === P('IX')),
+    ).toBe(false);
+    expect((await put(manager, { ...cell, weekday: 2, reset: true })).status).toBe(200);
+    expect(
+      resolveDay((await grid()).entries as any[], 2).some((x: any) => x.period_id === P('IX')),
+    ).toBe(true);
+    // Free on Tuesday again, then clear the every-day class: nothing is left behind.
+    expect((await put(manager, { ...cell, weekday: 2 })).status).toBe(200);
+    expect((await put(manager, cell)).status).toBe(200);
+    expect(
+      await env.DB.prepare('SELECT COUNT(*) AS n FROM tt_entries WHERE period_id = ?')
+        .bind(P('IX'))
+        .first(),
+    ).toEqual({ n: 0 });
+  });
+
+  it('keeps a period with classes from becoming a break, and refuses a teacher who has left', async () => {
+    const res = await manager.put(`/timetable/periods/${P('I')}`, { label: 'I', is_break: true });
+    expect(res.status).toBe(409);
+    expect(res.data.error).toMatch(/has classes/);
+    expect(
+      (await manager.put(`/timetable/periods/${P('VIII')}`, { label: 'VIII', is_break: true }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await manager.put(`/timetable/periods/${P('VIII')}`, { label: 'VIII', is_break: false }))
+        .status,
+    ).toBe(200);
+    await env.DB.prepare('UPDATE staff SET active = 0 WHERE id = ?')
+      .bind(staff['Ramesh Peon'])
+      .run();
+    expect(
+      (
+        await put(manager, {
+          period_id: P('VII'),
+          section_id: c3,
+          subject: 'PT',
+          staff_id: staff['Ramesh Peon'],
+        })
+      ).status,
+    ).toBe(400);
+    const logged = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM audit_log WHERE entity LIKE 'timetable%'",
+    ).first<{ n: number }>();
+    expect(logged!.n).toBeGreaterThan(5);
+  });
+});

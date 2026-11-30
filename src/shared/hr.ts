@@ -88,6 +88,16 @@ export function unpaidUnits(status: AttendanceStatus, leaveIsPaid: boolean): num
   }
 }
 
+/**
+ * Unpaid half-day units for the part of a month before a person joined: nothing if they joined
+ * earlier, the whole month if they joined later, and the days before the joining date otherwise.
+ */
+export function unitsBeforeJoining(joiningDate: string | null, month: string): number {
+  if (!joiningDate || joiningDate <= monthStart(month)) return 0;
+  if (joiningDate > monthEnd(month)) return daysInMonth(month) * 2;
+  return (Number(joiningDate.slice(8, 10)) - 1) * 2;
+}
+
 export interface SalaryInput {
   monthly: number;
   /** Days in that calendar month (28 to 31). */
