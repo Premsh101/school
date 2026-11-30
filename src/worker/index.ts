@@ -15,11 +15,12 @@ import { studentRoutes } from './core/students-routes';
 import { userRoutes } from './core/users-routes';
 import type { AppEnv } from './env';
 import { modules, registerModules } from './modules';
+import { attendanceModule } from './modules/attendance';
 import { feesModule } from './modules/fees';
 import { hrModule } from './modules/hr';
 import { timetableModule } from './modules/timetable';
 
-registerModules([feesModule, hrModule, timetableModule]);
+registerModules([feesModule, hrModule, timetableModule, attendanceModule]);
 
 const api = new Hono<AppEnv>();
 

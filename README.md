@@ -15,6 +15,7 @@ one Worker serves both the API and the web pages, and data lives in a D1 databas
 - **Fees and the rate chart:** [docs/modules/fees.md](docs/modules/fees.md)
 - **Staff attendance, leave and salary:** [docs/modules/hr.md](docs/modules/hr.md)
 - **Timetable and arrangements:** [docs/modules/timetable.md](docs/modules/timetable.md)
+- **Student attendance:** [docs/modules/attendance.md](docs/modules/attendance.md)
 - **Why things are built the way they are:** [docs/decisions.md](docs/decisions.md)
 - **Full project brief:** [CLAUDE.md](CLAUDE.md)
 

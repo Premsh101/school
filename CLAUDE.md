@@ -17,7 +17,7 @@ It grows module by module:
 | 0 | Core: sign-in, roles, branches, sessions, classes, students, staff, settings, audit log | built (v1 backup import and photos pending, see docs/decisions.md) |
 | 1 | Fees: rate chart, per-fee discounts, collection, receipts, dashboard, reports | built (v1 backup import pending, see docs/modules/fees.md) |
 | 2a | Staff: attendance, holidays, leave, salary and payslips (module `hr`, see docs/modules/hr.md) | built |
-| 2b | Attendance: students (daily) | later |
+| 2b | Student attendance (module `attendance`, see docs/modules/attendance.md) | built |
 | 3a | Timetable and arrangements (module `timetable`, see docs/modules/timetable.md) | built |
 | 3b | Lectures: lecture log, syllabus progress | later |
 | 4 | Student leave notes (staff leave is built in 2a) | later |

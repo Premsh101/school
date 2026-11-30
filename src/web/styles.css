@@ -2001,3 +2001,82 @@ button.tt-cell:focus-visible {
     position: static;
   }
 }
+
+/* Student attendance: one big tappable row per student, coloured by status. */
+.att-students {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.att-student {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--paid);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.att-student .roll {
+  flex: none;
+  width: 28px;
+  color: var(--muted);
+  font-weight: 700;
+  text-align: center;
+}
+.att-student .grow {
+  display: grid;
+  min-width: 0;
+}
+.att-student small {
+  color: var(--muted);
+}
+.att-student .state {
+  flex: none;
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: var(--paid);
+}
+.att-student.absent {
+  border-left-color: var(--overdue);
+  background: var(--overdue-soft, rgb(194 52 52 / 8%));
+}
+.att-student.absent .state {
+  color: var(--overdue);
+}
+.att-student.late,
+.att-student.half,
+.att-student.leave {
+  border-left-color: var(--muted);
+  background: var(--surface-2);
+}
+.att-student.late .state,
+.att-student.half .state,
+.att-student.leave .state {
+  color: var(--ink-2);
+}
+.att-save {
+  position: sticky;
+  bottom: 88px;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+@media (min-width: 900px) {
+  .att-save {
+    bottom: 12px;
+  }
+}

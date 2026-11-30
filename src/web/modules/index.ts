@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import type { ReportDef } from '../../shared/reports';
+import { attendanceWebModule } from './attendance';
 import { feesWebModule } from './fees';
 import { hrWebModule } from './hr';
 import { timetableWebModule } from './timetable';
@@ -39,4 +40,9 @@ export interface WebModule {
 }
 
 /** Add modules here as they are built. */
-export const webModules: WebModule[] = [feesWebModule, hrWebModule, timetableWebModule];
+export const webModules: WebModule[] = [
+  feesWebModule,
+  attendanceWebModule,
+  hrWebModule,
+  timetableWebModule,
+];

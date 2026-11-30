@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toCsv } from '../../shared/csv';
+import { STUDENT_STATUS_LABELS, type StudentStatus } from '../../shared/attendance';
 import { formatDate, periodDates, type PeriodKey } from '../../shared/dates';
 import { MODE_LABELS, PAYMENT_MODES } from '../../shared/fees';
 import { formatINR } from '../../shared/format';
@@ -137,6 +138,8 @@ const show = (column: ReportColumn, value: string | number | null): string => {
     return t(MODE_LABELS[value as keyof typeof MODE_LABELS] ?? String(value));
   if (column.key === 'type') return value === 'new' ? t('New') : t('Old');
   if (column.key === 'status') return value === 'left' ? t('Left') : t('Studying');
+  if (column.key === 'att_status')
+    return t(STUDENT_STATUS_LABELS[value as StudentStatus] ?? String(value));
   if (column.key === 'leave_status')
     return t(String(value).replace(/^./, (ch) => ch.toUpperCase()));
   if (column.key === 'gender')

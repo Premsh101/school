@@ -29,6 +29,16 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-11-30 — Student attendance (module `attendance`)
+
+- **Exceptions only.** One `att_days` row per class per day says the class was marked; `att_marks`
+  holds only students who were not simply present. About 1,000 students × 250 days would be 250,000
+  rows a year if every student had a row; this way it is a few thousand, well inside the free
+  plan's daily read and write limits. Percentages count marked days minus exception rows.
+- Days off come from the staff module's `dayOffName`, so one holiday list serves both.
+- Tap-to-cycle (Present → Absent → Late → Half day → Leave) instead of five buttons a row, which
+  do not fit 360 px; Absent is one tap because it is the usual change.
+
 ## 2026-11-30 — Timetable and arrangements (module `timetable`)
 
 **Owner's request** ("next module"). Defaults are in `docs/modules/timetable.md`.
