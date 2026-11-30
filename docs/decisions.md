@@ -29,6 +29,23 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-11-30 — Timetable and arrangements (module `timetable`)
+
+**Owner's request** ("next module"). Defaults are in `docs/modules/timetable.md`.
+
+- **Weekday 0 = every day**, with per-weekday overrides resolved in one pure function
+  (`resolveDay`). The owner's printed timetable has no weekdays, so the common case is one entry per
+  cell; a different Saturday costs only the cells that differ.
+- **Clashes are a warning, not a rule**, because the printed sheet shows one teacher with two
+  classes in a period (combined classes).
+- **Who is away comes from the staff module** through two functions exported by its service
+  (`staffAwayOn`, `dayOffName`); the timetable never reads or writes its tables directly. `tt_away`
+  holds teachers added by hand, so arrangements can be made before attendance is marked.
+- The arrangement route recomputes the day on the server and refuses a substitute who is no longer
+  free, so two people arranging at once cannot give one teacher two classes in a period.
+- Subjects in cells are text, not ids of the core `subjects` table (which only feeds suggestions):
+  the sheet uses combined names such as "Hin/Sans".
+
 ## 2026-11-30 — Staff attendance, leave and salary (module `hr`)
 
 **Owner's request** ("start building", order: staff salary and leave, then timetable and

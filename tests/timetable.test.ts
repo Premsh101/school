@@ -261,7 +261,7 @@ describe('the timetable', () => {
     expect((await put(manager, { weekday: 5, period_id: P('I'), section_id: c1 })).status).toBe(
       200,
     );
-    const entries = (await grid()).entries;
+    const entries = (await grid()).entries as any[];
     expect(
       resolveDay(entries, 6).find((x: any) => x.section_id === c1 && x.period_id === P('II'))
         .subject,

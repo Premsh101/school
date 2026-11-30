@@ -14,6 +14,7 @@ one Worker serves both the API and the web pages, and data lives in a D1 databas
 - **What the core module does:** [docs/modules/core.md](docs/modules/core.md)
 - **Fees and the rate chart:** [docs/modules/fees.md](docs/modules/fees.md)
 - **Staff attendance, leave and salary:** [docs/modules/hr.md](docs/modules/hr.md)
+- **Timetable and arrangements:** [docs/modules/timetable.md](docs/modules/timetable.md)
 - **Why things are built the way they are:** [docs/decisions.md](docs/decisions.md)
 - **Full project brief:** [CLAUDE.md](CLAUDE.md)
 

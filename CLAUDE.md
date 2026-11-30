@@ -18,7 +18,8 @@ It grows module by module:
 | 1 | Fees: rate chart, per-fee discounts, collection, receipts, dashboard, reports | built (v1 backup import pending, see docs/modules/fees.md) |
 | 2a | Staff: attendance, holidays, leave, salary and payslips (module `hr`, see docs/modules/hr.md) | built |
 | 2b | Attendance: students (daily) | later |
-| 3 | Lectures: subjects, timetable, lecture log, syllabus progress | later |
+| 3a | Timetable and arrangements (module `timetable`, see docs/modules/timetable.md) | built |
+| 3b | Lectures: lecture log, syllabus progress | later |
 | 4 | Student leave notes (staff leave is built in 2a) | later |
 | 5+ | Ideas only: exams and results, parent portal, SMS/WhatsApp alerts | not planned |
 
