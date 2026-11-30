@@ -16,8 +16,9 @@ import { userRoutes } from './core/users-routes';
 import type { AppEnv } from './env';
 import { modules, registerModules } from './modules';
 import { feesModule } from './modules/fees';
+import { hrModule } from './modules/hr';
 
-registerModules([feesModule]);
+registerModules([feesModule, hrModule]);
 
 const api = new Hono<AppEnv>();
 

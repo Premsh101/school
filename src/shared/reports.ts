@@ -17,13 +17,15 @@ export interface ReportResult {
 
 /** Filters a report can offer. The Reports page shows only the ones a report lists. */
 export type ReportFilter =
-  'dates' | 'branch' | 'class' | 'section' | 'mode' | 'basis' | 'min' | 'status';
+  'dates' | 'month' | 'branch' | 'class' | 'section' | 'mode' | 'basis' | 'min' | 'status';
 
 export interface ReportDef {
   id: string;
   name: string;
   description: string;
   filters: readonly ReportFilter[];
+  /** Needed on top of the group's permission (for example salary reports). */
+  permission?: string;
 }
 
 /** Core reports about students, served at /api/reports/:id. */
