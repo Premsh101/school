@@ -139,6 +139,19 @@ export function TimetablePage() {
         )}
       </div>
       <ErrorNote error={grid.error} />
+      <p className="print-only">
+        <strong>
+          {[
+            boot.school.name,
+            branchId ? boot.branchName(branchId) : '',
+            t('Timetable {session}', { session: boot.session?.name ?? '' }),
+            view === 'class' ? t(WEEKDAY_NAMES[Number(weekday)]!) : nameOf(Number(teacherId)),
+            section?.label ?? '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </strong>
+      </p>
       {!branchId ? (
         <Empty icon="branch">{t('Choose a school to see its timetable.')}</Empty>
       ) : grid.isPending || !g ? (
@@ -309,10 +322,13 @@ function EntrySheet({
   const client = useQueryClient();
   const toast = useToast();
   const [subject, setSubject] = useState(cell.entry?.subject ?? '');
-  const [staff, setStaff] = useState(cell.entry?.staff_id ? String(cell.entry.staff_id) : '');
-  const [staff2, setStaff2] = useState(cell.entry?.staff2_id ? String(cell.entry.staff2_id) : '');
+  // A teacher who has since left is not in the list: start empty so a hidden id is never re-sent.
+  const known = (id: number | null | undefined) =>
+    id && g.teachers.some((x) => x.id === id) ? String(id) : '';
+  const [staff, setStaffRaw] = useState(known(cell.entry?.staff_id));
+  const [staff2, setStaff2Raw] = useState(known(cell.entry?.staff2_id));
   const save = useMutation({
-    mutationFn: (v: { clear?: boolean; allow_clash?: boolean }) =>
+    mutationFn: (v: { clear?: boolean; allow_clash?: boolean; reset?: boolean }) =>
       api.put('/timetable/entries', {
         branch_id: g.branch_id,
         session_id: g.session_id,
@@ -323,6 +339,7 @@ function EntrySheet({
         staff_id: v.clear || !staff ? null : Number(staff),
         staff2_id: v.clear || !staff2 ? null : Number(staff2),
         allow_clash: !!v.allow_clash,
+        reset: !!v.reset,
       }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ['timetable'] });
@@ -330,7 +347,17 @@ function EntrySheet({
       onClose();
     },
   });
+  // Changing anything clears an earlier clash warning, so "Save anyway" never applies to a new choice.
+  const setStaff = (v: string) => {
+    save.reset();
+    setStaffRaw(v);
+  };
+  const setStaff2 = (v: string) => {
+    save.reset();
+    setStaff2Raw(v);
+  };
   const clash = save.error instanceof ApiFailure && save.error.status === 409;
+  const own = !!cell.entry && cell.entry.weekday === weekday;
   const teachers = g.teachers.map((x) => ({ value: String(x.id), label: x.name }));
   return (
     <Sheet
@@ -348,7 +375,10 @@ function EntrySheet({
       <TextField
         label={t('Subject')}
         value={subject}
-        onChange={setSubject}
+        onChange={(v) => {
+          save.reset();
+          setSubject(v);
+        }}
         list="tt-subjects"
         maxLength={40}
       />
@@ -390,6 +420,11 @@ function EntrySheet({
       {cell.entry && (
         <Button block onClick={() => save.mutate({ clear: true })}>
           {weekday === 0 ? t('Clear this period') : t('Free on this day')}
+        </Button>
+      )}
+      {weekday > 0 && own && (
+        <Button block onClick={() => save.mutate({ reset: true })}>
+          {t('Same as every day')}
         </Button>
       )}
     </Sheet>

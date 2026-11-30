@@ -141,7 +141,11 @@ const show = (column: ReportColumn, value: string | number | null): string => {
   if (column.key === 'att_status')
     return t(STUDENT_STATUS_LABELS[value as StudentStatus] ?? String(value));
   if (column.key === 'leave_status')
-    return t(String(value).replace(/^./, (ch) => ch.toUpperCase()));
+    return t(
+      { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' }[
+        String(value)
+      ] ?? String(value),
+    );
   if (column.key === 'gender')
     return value === 'male' ? t('Male') : value === 'female' ? t('Female') : '';
   return String(value);
@@ -297,7 +301,9 @@ function ReportView({ group, report }: { group: Group; report: ReportDef }) {
               {!dated && (
                 <span className="hint">
                   {t(
-                    'Choose a period to also see what was collected or changed in it. Leave it empty to see everything.',
+                    group.id === 'fees'
+                      ? 'Choose a period to also see what was collected or changed in it. Leave it empty to see everything.'
+                      : 'Choose a period to see only that period. Leave it empty to see everything.',
                   )}
                 </span>
               )}
@@ -310,7 +316,7 @@ function ReportView({ group, report }: { group: Group; report: ReportDef }) {
               type="date"
               value={f.from}
               onChange={set('from')}
-              max={boot.today}
+              max={group.id === 'fees' || group.id === 'core' ? boot.today : undefined}
             />
           )}
           {has('dates') && (
@@ -320,7 +326,7 @@ function ReportView({ group, report }: { group: Group; report: ReportDef }) {
               type="date"
               value={f.to}
               onChange={set('to')}
-              max={boot.today}
+              max={group.id === 'fees' || group.id === 'core' ? boot.today : undefined}
             />
           )}
           {has('basis') && (

@@ -29,7 +29,11 @@ export function monthOptions(today: string): { value: string; label: string }[] 
 export function useSchool() {
   const boot = useBoot();
   const schools = boot.activeBranches;
-  const [chosen, setChosen] = useState<number | ''>(schools.length === 1 ? schools[0]!.id : '');
+  const [picked, setChosen] = useState<number | ''>('');
+  // With one school (the one chosen at sign-in, or in the top bar) there is nothing to choose,
+  // and a choice made under "All schools" is dropped once that school is no longer in the list.
+  const chosen: number | '' =
+    schools.length === 1 ? schools[0]!.id : schools.some((b) => b.id === picked) ? picked : '';
   const field =
     schools.length > 1 ? (
       <SelectField

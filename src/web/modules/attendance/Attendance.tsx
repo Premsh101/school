@@ -34,7 +34,13 @@ function DayPicker({ date, onChange }: { date: string; onChange: (date: string) 
       <Button onClick={() => onChange(addDays(date, -1))} aria-label={t('Day before')}>
         <Icon name="back" />
       </Button>
-      <TextField label={t('Date')} type="date" value={date} onChange={onChange} max={boot.today} />
+      <TextField
+        label={t('Date')}
+        type="date"
+        value={date}
+        onChange={(v) => v && onChange(v)}
+        max={boot.today}
+      />
       <Button
         onClick={() => onChange(addDays(date, 1))}
         disabled={date >= boot.today}

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatDate } from '../../../shared/dates';
 import { amountInWords, MODE_LABELS, PAYMENT_MODES, type PaymentMode } from '../../../shared/fees';
@@ -170,11 +170,13 @@ function StaffSalarySheet({
   const [salary, setSalary] = useState(row.monthly ? String(row.monthly) : '');
   const [advance, setAdvance] = useState('');
   const [advanceNote, setAdvanceNote] = useState('');
-  const [recover, setRecover] = useState(
-    row.advance_due
-      ? String(Math.min(row.advance_due, Math.max(0, row.monthly - row.deduction)))
-      : '',
-  );
+  const suggested = Math.min(row.advance_due, Math.max(0, row.monthly - row.deduction));
+  const [recover, setRecover] = useState(suggested ? String(suggested) : '');
+  // The advance owed changes when one is given or cancelled in this sheet: follow it.
+  useEffect(() => {
+    setRecover(suggested ? String(suggested) : '');
+  }, [suggested]);
+  const recovering = Math.min(Number(recover) || 0, row.advance_due);
   const [other, setOther] = useState('');
   const [bonus, setBonus] = useState('');
   const [mode, setMode] = useState<PaymentMode>('cash');
@@ -210,7 +212,7 @@ function StaffSalarySheet({
       api.post<{ ok: true; id: number }>('/hr/salary/slips', {
         staff_id: row.staff_id,
         month,
-        advance_recovered: Number(recover) || 0,
+        advance_recovered: recovering,
         other_deduction: Number(other) || 0,
         bonus: Number(bonus) || 0,
         paid_date: paidDate,
@@ -222,7 +224,10 @@ function StaffSalarySheet({
   });
   const cancel = useMutation({
     mutationFn: () => api.post(`/hr/salary/slips/${row.slip!.id}/cancel`, { reason }),
-    onSuccess: () => done(t('Payslip cancelled')),
+    onSuccess: async () => {
+      setReason('');
+      await done(t('Payslip cancelled'));
+    },
   });
   const advances = useQuery({
     queryKey: ['hr', 'advances', row.staff_id],
@@ -233,7 +238,7 @@ function StaffSalarySheet({
     monthly: row.monthly,
     days,
     unpaid_units: row.unpaid_units,
-    advance_recovered: Number(recover) || 0,
+    advance_recovered: recovering,
     other_deduction: Number(other) || 0,
     bonus: Number(bonus) || 0,
   });
@@ -410,17 +415,19 @@ function StaffSalarySheet({
 function AdvanceRow({ advance: a }: { advance: SalaryAdvance }) {
   const refresh = useRefresh();
   const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState('');
   const cancel = useMutation({
-    mutationFn: (reason: string) => api.post(`/hr/salary/advances/${a.id}/cancel`, { reason }),
+    mutationFn: () => api.post(`/hr/salary/advances/${a.id}/cancel`, { reason }),
     onSuccess: async () => {
+      setAsking(false);
       await refresh();
       toast(t('Advance cancelled'));
     },
-    onError: (e) => toast(e instanceof Error ? e.message : t('Could not cancel')),
   });
   return (
     <li>
-      <div className="item" style={{ cursor: 'default' }}>
+      <div className="item" style={{ cursor: 'default', flexWrap: 'wrap' }}>
         <span className="grow">
           <span className={`title ${a.cancelled_at ? 'strike' : ''}`} style={{ display: 'block' }}>
             {inr(a.amount)}
@@ -431,18 +438,28 @@ function AdvanceRow({ advance: a }: { advance: SalaryAdvance }) {
             {a.cancel_reason ? ` · ${t('Cancelled: {reason}', { reason: a.cancel_reason })}` : ''}
           </span>
         </span>
-        {!a.cancelled_at && (
-          <Button
-            small
-            variant="danger"
-            busy={cancel.isPending}
-            onClick={() => {
-              const reason = window.prompt(t('Why is this advance being cancelled?'));
-              if (reason && reason.trim().length >= 3) cancel.mutate(reason.trim());
-            }}
-          >
+        {!a.cancelled_at && !asking && (
+          <Button small variant="danger" onClick={() => setAsking(true)}>
             {t('Cancel')}
           </Button>
+        )}
+        {asking && (
+          <div className="stack" style={{ flexBasis: '100%' }}>
+            <TextField
+              label={t('Why is this advance being cancelled?')}
+              value={reason}
+              onChange={setReason}
+            />
+            <ErrorNote error={cancel.error} />
+            <Button
+              variant="danger"
+              busy={cancel.isPending}
+              disabled={reason.trim().length < 3}
+              onClick={() => cancel.mutate()}
+            >
+              {t('Cancel this advance')}
+            </Button>
+          </div>
         )}
       </div>
     </li>

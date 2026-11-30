@@ -2080,3 +2080,40 @@ button.tt-cell:focus-visible {
     bottom: 12px;
   }
 }
+
+/* Review fixes: the arrangement rows stack on narrow phones; day buttons wrap instead of hiding. */
+@media (max-width: 420px) {
+  .arr-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+.card > .seg {
+  flex-wrap: wrap;
+}
+@media print {
+  .table-wrap {
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+  .page-head .sub {
+    display: none;
+  }
+  .tt-grid {
+    font-size: 7pt;
+  }
+  .tt-cell {
+    min-width: 0;
+    min-height: 0;
+    padding: 1px 2px;
+    font-size: 7pt;
+  }
+  .tt-cell span {
+    font-size: 6pt;
+  }
+  .tt-grid th,
+  .tt-grid td {
+    padding: 1px;
+  }
+}

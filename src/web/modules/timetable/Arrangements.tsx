@@ -25,7 +25,11 @@ export function ArrangementsPage() {
   const client = useQueryClient();
   const toast = useToast();
   const { branchId, field } = useSchool();
-  const [date, setDate] = useState(boot.today);
+  const [date, setDateRaw] = useState(boot.today);
+  // Clearing the date box keeps the day that was showing.
+  const setDate = (v: string) => {
+    if (v) setDateRaw(v);
+  };
   const [adding, setAdding] = useState('');
   const day = useQuery({
     queryKey: ['timetable', 'arrangements', branchId, date],
