@@ -29,6 +29,26 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-11-30 — Staff attendance, leave and salary (module `hr`)
+
+**Owner's request** ("start building", order: staff salary and leave, then timetable and
+arrangements, then student marks and attendance, then WhatsApp fee reminders, then calls). The
+six planning questions were not answered, so the defaults in `docs/modules/hr.md` were chosen.
+
+- **One module, not three.** The brief had staff attendance in phase 2 and leave in phase 4; salary
+  needs both, so they ship together as `hr`. Student attendance will be its own module.
+- **Half-day units** (2 = a day) for leave and unpaid days keep everything an integer.
+- **Leave writes attendance rows** on approval, so the register, salary and (later) timetable
+  arrangements read one table. Unpaid days are derived from that table at pay time
+  (`unpaidUnitsSql`, checked against the pure `unpaidUnits()` in a test) and frozen on the payslip.
+- **A paid month is closed for that person** rather than re-opening payslips automatically.
+- **No teacher role yet**: the office enters everything. A teacher role can be added when student
+  attendance and marks need it (roles are checked in code).
+- Report definitions can now carry their own permission (salary reports are admin only) and a
+  Month filter.
+- The staff names read from the owner's register photos were **not** loaded into the database: the
+  handwriting is uncertain. The list is given to the owner to confirm; staff are added under Staff.
+
 ## 2026-11-29 — Transport without a rate card; audit fixes
 
 Three independent reviews (sign-in and access, money and data logic, the web app) were read and

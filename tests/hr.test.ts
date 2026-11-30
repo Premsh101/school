@@ -424,6 +424,15 @@ describe('salary', () => {
     expect(
       (await manager.post(`/hr/leave/requests/${leave.id}/cancel`, { reason: 'Mistake' })).status,
     ).toBe(409);
+    // Saving the day again without changing Asha's mark is fine, with other people in it too.
+    const same = await mark(manager, '2026-10-05', [
+      { staff_id: asha, status: 'absent' },
+      { staff_id: bala, status: 'half' },
+    ]);
+    expect(same.status, JSON.stringify(same.data)).toBe(200);
+    expect(
+      (await mark(manager, '2026-10-08', [{ staff_id: asha, status: 'present' }])).status,
+    ).toBe(200);
     // Bala's October is not paid, so it stays open.
     expect(
       (await mark(manager, '2026-10-07', [{ staff_id: bala, status: 'present' }])).status,

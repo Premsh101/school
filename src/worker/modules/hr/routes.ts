@@ -108,9 +108,20 @@ routes.put('/attendance', requirePermission('hr.attendance'), async (c) => {
       400,
       `${holiday ? holiday.name : 'Sunday'} is a day off, so there is no attendance to mark.`,
     );
+  // A paid month is closed only for marks that would change that person's pay: saving the day
+  // again with the same marks, or marking someone present who had no mark, is always fine.
+  const { results: saved_ } = await db
+    .prepare(
+      'SELECT staff_id, status FROM staff_attendance WHERE date = ?1 AND staff_id IN (SELECT value FROM json_each(?2))',
+    )
+    .bind(input.date, JSON.stringify(input.marks.map((m) => m.staff_id)))
+    .all<{ staff_id: number; status: string }>();
+  const before = new Map(saved_.map((r) => [r.staff_id, r.status]));
   await assertMonthsOpen(
     db,
-    input.marks.map((m) => m.staff_id),
+    input.marks
+      .filter((m) => (before.get(m.staff_id) ?? 'present') !== m.status)
+      .map((m) => m.staff_id),
     input.date,
     input.date,
   );

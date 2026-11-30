@@ -1878,3 +1878,32 @@ th.num .th-sort {
   color: var(--overdue);
   font-weight: 700;
 }
+
+/* Staff attendance: day picker and one row per person with P / A / H. */
+.day-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.day-pick .flip {
+  display: inline-flex;
+  transform: scaleX(-1);
+}
+.att-row .seg button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+}
+.sheet-body h3 {
+  margin-top: 6px;
+}
+.att-row .title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+  .att-row .avatar {
+    display: none;
+  }
+}

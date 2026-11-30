@@ -16,9 +16,10 @@ It grows module by module:
 | --- | --- | --- |
 | 0 | Core: sign-in, roles, branches, sessions, classes, students, staff, settings, audit log | built (v1 backup import and photos pending, see docs/decisions.md) |
 | 1 | Fees: rate chart, per-fee discounts, collection, receipts, dashboard, reports | built (v1 backup import pending, see docs/modules/fees.md) |
-| 2 | Attendance: students (daily) and staff | later |
+| 2a | Staff: attendance, holidays, leave, salary and payslips (module `hr`, see docs/modules/hr.md) | built |
+| 2b | Attendance: students (daily) | later |
 | 3 | Lectures: subjects, timetable, lecture log, syllabus progress | later |
-| 4 | Leave: staff leave types, quotas, apply and approve; student leave notes | later |
+| 4 | Student leave notes (staff leave is built in 2a) | later |
 | 5+ | Ideas only: exams and results, parent portal, SMS/WhatsApp alerts | not planned |
 
 Build **only the phase you are asked for**. Design phase 0 so later modules plug
@@ -151,7 +152,8 @@ Every module exports a manifest so the shell can show it without hard-coding:
   - **Admin**: everything, all schools; the only role that creates logins, edits branches,
     sessions, settings and the fee rate chart, sees the activity log and takes backups.
   - **Management**: the daily work of all schools: students, import, promotion, staff,
-    sections, fees (collect, edit student fees, cancel receipts).
+    sections, fees (collect, edit student fees, cancel receipts), staff attendance and leave.
+    Salaries are for the admin only.
   - **Accountant**: fees in their assigned school(s); can look students up but not edit them.
   - Later phases (attendance, lectures, leave) may add teacher and staff roles; roles are
     checked in code, so adding one needs no table rebuild.
