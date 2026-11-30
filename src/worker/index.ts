@@ -18,9 +18,10 @@ import { modules, registerModules } from './modules';
 import { attendanceModule } from './modules/attendance';
 import { feesModule } from './modules/fees';
 import { hrModule } from './modules/hr';
+import { marksModule } from './modules/marks';
 import { timetableModule } from './modules/timetable';
 
-registerModules([feesModule, hrModule, timetableModule, attendanceModule]);
+registerModules([feesModule, hrModule, timetableModule, attendanceModule, marksModule]);
 
 const api = new Hono<AppEnv>();
 
