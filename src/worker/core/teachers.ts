@@ -5,6 +5,7 @@ import type {
   MyTeaching,
   SectionTeachers,
   TeacherClasses,
+  TeacherLoad,
   TeacherOption,
 } from '../../shared/teachers';
 import type { AppEnv, Ctx } from '../env';
@@ -262,6 +263,115 @@ teacherRoutes.put('/teachers/classes/:sectionId', requirePermission('staff.edit'
       entity_id: section.id,
       branch_id: section.branch_id,
       summary: `Set the teachers of ${section.label}`,
+      details: input,
+    }),
+  ]);
+  return c.json({ ok: true });
+});
+
+const loadInput = z.object({
+  session_id: id,
+  subjects: z
+    .array(
+      z.object({
+        section_id: id,
+        subject: z.string().trim().min(1, 'Enter the subject').max(40),
+      }),
+    )
+    .max(60),
+});
+
+async function staffFor(c: Ctx, staffId: number) {
+  const staff = await c.env.DB.prepare('SELECT id, name, branch_id, active FROM staff WHERE id = ?')
+    .bind(staffId)
+    .first<{ id: number; name: string; branch_id: number; active: number }>();
+  if (!staff) throw notFound('Staff member');
+  assertBranch(c.get('user'), staff.branch_id);
+  return staff;
+}
+
+/** One teacher's classes: where they are class teacher, and the subjects they teach where. */
+teacherRoutes.get('/teachers/staff/:id', requirePermission('staff.view'), async (c) => {
+  const db = c.env.DB;
+  const staff = await staffFor(c, intParam(c.req.param('id'), 'Staff member'));
+  const sessionId = Number(c.req.query('session_id')) || 0;
+  const label = `cl.name || ' ' || sec.name`;
+  const [ct, subjects] = await db.batch([
+    db
+      .prepare(
+        `SELECT ct.section_id, ${label} AS label FROM class_teachers ct
+           JOIN sections sec ON sec.id = ct.section_id JOIN classes cl ON cl.id = sec.class_id
+          WHERE ct.staff_id = ? AND ct.session_id = ? ORDER BY cl.sort_order, sec.name`,
+      )
+      .bind(staff.id, sessionId),
+    db
+      .prepare(
+        `SELECT ts.section_id, ${label} AS label, ts.subject FROM teacher_subjects ts
+           JOIN sections sec ON sec.id = ts.section_id JOIN classes cl ON cl.id = sec.class_id
+          WHERE ts.staff_id = ? AND ts.session_id = ? ORDER BY cl.sort_order, sec.name, ts.id`,
+      )
+      .bind(staff.id, sessionId),
+  ]);
+  return c.json<TeacherLoad>({
+    staff: { id: staff.id, name: staff.name, branch_id: staff.branch_id },
+    class_teacher_of: ct!.results as TeacherLoad['class_teacher_of'],
+    subjects: subjects!.results as TeacherLoad['subjects'],
+  });
+});
+
+/**
+ * Sets the subjects one teacher teaches, class by class. A subject someone else had in that
+ * class moves to this teacher (one teacher per subject per class).
+ */
+teacherRoutes.put('/teachers/staff/:id/subjects', requirePermission('staff.edit'), async (c) => {
+  const db = c.env.DB;
+  const staff = await staffFor(c, intParam(c.req.param('id'), 'Staff member'));
+  if (!staff.active)
+    throw new AppError(
+      400,
+      `${staff.name} is no longer on the staff. Switch them on under Staff first.`,
+    );
+  const input = parse(loadInput, await c.req.json());
+  const session = await db
+    .prepare('SELECT id FROM academic_sessions WHERE id = ?')
+    .bind(input.session_id)
+    .first();
+  if (!session) throw notFound('Session');
+  const keys = input.subjects.map((s) => `${s.section_id}|${s.subject.toLowerCase()}`);
+  const twice = keys.findIndex((k, i) => keys.indexOf(k) !== i);
+  if (twice >= 0)
+    throw new AppError(
+      400,
+      `${input.subjects[twice]!.subject} is listed twice for the same class.`,
+    );
+  const sectionIds = [...new Set(input.subjects.map((s) => s.section_id))];
+  if (sectionIds.length) {
+    const { results } = await db
+      .prepare(
+        'SELECT id FROM sections WHERE active = 1 AND branch_id = ? AND id IN (SELECT value FROM json_each(?))',
+      )
+      .bind(staff.branch_id, JSON.stringify(sectionIds))
+      .all<{ id: number }>();
+    if (results.length !== sectionIds.length)
+      throw new AppError(400, `Choose classes of ${staff.name}'s own school.`);
+  }
+  await db.batch([
+    db
+      .prepare('DELETE FROM teacher_subjects WHERE staff_id = ? AND session_id = ?')
+      .bind(staff.id, input.session_id),
+    db
+      .prepare(
+        `INSERT INTO teacher_subjects (session_id, section_id, subject, staff_id)
+         SELECT ?1, j.value->>'section_id', j.value->>'subject', ?2 FROM json_each(?3) j WHERE true
+         ON CONFLICT (session_id, section_id, subject) DO UPDATE SET staff_id = excluded.staff_id`,
+      )
+      .bind(input.session_id, staff.id, JSON.stringify(input.subjects)),
+    audit(c, {
+      action: 'update',
+      entity: 'teacher_subjects',
+      entity_id: staff.id,
+      branch_id: staff.branch_id,
+      summary: `Set the subjects of ${staff.name}: ${input.subjects.length} classes`,
       details: input,
     }),
   ]);

@@ -29,6 +29,13 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-12-01 — Subject teachers mark attendance too
+
+Owner's request: a subject teacher marks attendance and enters marks in the classes they teach.
+Attendance is still one register per class per day, so whoever marks last (class teacher or a subject
+teacher, on the day itself) is the day's record, with their name shown. Fee reminders stay with the
+class teacher. Subject teachers can now be set from the teacher as well (Class teachers → By teacher).
+
 ## 2026-12-01 — Review of the teacher features
 
 An independent review found no way for a teacher to reach another class's or person's data, and

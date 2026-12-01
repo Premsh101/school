@@ -120,7 +120,26 @@ export function MyClassPage() {
   const mine = useMyTeaching();
   const [picked, setPicked] = useState('');
   const m = mine.data;
-  const classes = m?.classes ?? [];
+  // Every class the teacher teaches: class-teacher classes first, then subject classes.
+  const classes = [
+    ...(m?.classes ?? []).map((c) => ({
+      section_id: c.section_id,
+      label: c.label,
+      own: true,
+      subjects: [] as string[],
+    })),
+    ...[...new Set((m?.subjects ?? []).map((s) => s.section_id))]
+      .filter((id) => !(m?.classes ?? []).some((c) => c.section_id === id))
+      .map((id) => {
+        const list = (m?.subjects ?? []).filter((s) => s.section_id === id);
+        return {
+          section_id: id,
+          label: list[0]!.label,
+          own: false,
+          subjects: list.map((s) => s.subject),
+        };
+      }),
+  ];
   const current = classes.find((c) => String(c.section_id) === picked) ?? classes[0];
   const links = (
     <ul className="list">
@@ -174,12 +193,19 @@ export function MyClassPage() {
   return (
     <div className="stack">
       <PageHead
-        title={current ? t('My class: {name}', { name: current.label }) : t('My class')}
+        title={
+          current
+            ? current.own
+              ? t('My class: {name}', { name: current.label })
+              : t('{name} · {subjects}', {
+                  name: current.label,
+                  subjects: current.subjects.join(', '),
+                })
+            : t('My class')
+        }
         sub={
-          m?.subjects.length
-            ? t('Also teaching: {list}', {
-                list: m.subjects.map((s) => `${s.subject} (${s.label})`).join(', '),
-              })
+          current && !current.own
+            ? t('You teach this class. Mark attendance and enter marks for your subject.')
             : undefined
         }
       />
@@ -202,14 +228,19 @@ export function MyClassPage() {
                 label={t('Class')}
                 value={String(current?.section_id ?? '')}
                 onChange={setPicked}
-                options={classes.map((c) => ({ value: String(c.section_id), label: c.label }))}
+                options={classes.map((c) => ({
+                  value: String(c.section_id),
+                  label: c.own
+                    ? t('{name} (class teacher)', { name: c.label })
+                    : `${c.label} · ${c.subjects.join(', ')}`,
+                }))}
               />
             </div>
           )}
           {!current ? (
             <Empty icon="students">
               {t(
-                'You are not the class teacher of any class this session. Ask the admin if you should be.',
+                'No class is given to you this session. Ask the admin to make you a class teacher or subject teacher.',
               )}
             </Empty>
           ) : (
@@ -222,7 +253,7 @@ export function MyClassPage() {
                 )}
               </ul>
               {links}
-              {boot.can('fees.remind') && boot.modules.fees !== false && (
+              {current.own && boot.can('fees.remind') && boot.modules.fees !== false && (
                 <ClassReminders sectionId={current.section_id} />
               )}
             </>

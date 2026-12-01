@@ -20,8 +20,12 @@ Part of the core (owner's request, 2026-12-01). Tables `class_teachers`, `teache
 
 ## Class teachers and subject teachers
 
-More → **Class teachers** (admin and management): for each class-section of the session, a class
-teacher and any number of subject teachers (subject + teacher). Set again each session.
+More → **Class teachers** (admin and management), set again each session:
+
+- **By class**: a class teacher and any number of subject teachers (subject + teacher).
+- **By teacher** (owner's request, 2026-12-01): choose a teacher, then add each class and subject they
+  teach. A subject another teacher had in that class moves to this one (one teacher per subject per
+  class); the screen says so before saving.
 
 ## What a teacher can do
 
