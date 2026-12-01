@@ -37,6 +37,7 @@ import { audit } from '../../core/audit';
 import { assertBranch, requirePermission, scopeSql } from '../../core/auth';
 import { AppError, intParam, notFound, parse } from '../../core/errors';
 import type { AppEnv, Ctx } from '../../env';
+import { reminders } from './reminders';
 import { runReport } from './reports';
 import {
   cancelInput,
@@ -937,6 +938,8 @@ routes.post('/sync', requirePermission('fees.edit'), async (c) => {
   await c.env.DB.batch(afterEnrolments(c.env.DB, sessionId));
   return c.json({ ok: true });
 });
+
+routes.route('/reminders', reminders);
 
 // ── Reports ─────────────────────────────────────────────────────────────────
 

@@ -214,5 +214,12 @@ export const REPORTS = [
     description: 'Receipts that were cancelled, who cancelled them and why.',
     filters: ['dates', 'branch'],
   },
+  {
+    id: 'reminders',
+    name: 'Fee reminders given',
+    description:
+      'WhatsApp messages sent and calls made about fees, with what each parent said and who reminded them.',
+    filters: ['dates', 'branch', 'class'],
+  },
 ] as const satisfies readonly ReportDef[];
 export type ReportId = (typeof REPORTS)[number]['id'];

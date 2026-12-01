@@ -149,6 +149,36 @@ export async function runReport(
              ${receiptJoins} ${receiptWhere} AND r.cancelled_at IS NOT NULL ORDER BY r.date, r.id`;
       args = receiptArgs;
       break;
+    case 'reminders':
+      subtitle = `${from} to ${to}`;
+      columns = [
+        col('date', 'Date', 'date'),
+        col('name', 'Student'),
+        col('father_name', 'Father'),
+        col('class', 'Class'),
+        col('phone', 'Phone'),
+        col('channel', 'How'),
+        col('stage', 'Round'),
+        col('outcome', 'Parent said'),
+        col('promised_date', 'Will pay on', 'date'),
+        col('note', 'Note'),
+        col('amount', 'Due then', 'money'),
+        col('by_name', 'By'),
+      ];
+      sql = `SELECT date(fr.created_at, '+330 minutes') AS date, s.name, s.father_name, ${CLASS_LABEL} AS class, s.phone,
+                    CASE fr.channel WHEN 'call' THEN 'Call' ELSE 'WhatsApp' END AS channel,
+                    CASE fr.stage WHEN 'before' THEN '2 days before' WHEN 'due' THEN 'Last day' ELSE 'Overdue' END || ' · ' || fr.month AS stage,
+                    CASE fr.outcome WHEN 'will_pay' THEN 'Will pay' WHEN 'no_answer' THEN 'No answer' WHEN 'busy' THEN 'Busy, call later'
+                      WHEN 'wrong_number' THEN 'Wrong number' WHEN 'other' THEN 'Other' ELSE '' END AS outcome,
+                    fr.promised_date, fr.note, fr.amount, fr.by_name
+               FROM fee_reminders fr JOIN enrolments e ON e.id = fr.enrolment_id JOIN students s ON s.id = e.student_id
+               JOIN classes cl ON cl.id = e.class_id JOIN sections sec ON sec.id = e.section_id
+              WHERE fr.session_id = ?1 AND (?2 IS NULL OR fr.branch_id = ?2)
+                AND date(fr.created_at, '+330 minutes') BETWEEN ?3 AND ?4 AND (?5 IS NULL OR e.class_id = ?5)
+                ${scopeSql(user, 'fr.branch_id')}
+              ORDER BY fr.id`;
+      args = [sessionId, branchId, from, to, classId];
+      break;
     case 'pending': {
       const wholeYear = q.basis === 'year';
       const amount = wholeYear ? pos.pending : pos.overdue;

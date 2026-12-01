@@ -22,7 +22,7 @@ It grows module by module:
 | 3c | Exams and marks: papers, marks entry, results, report card (module `marks`, see docs/modules/marks.md) | built |
 | 3b | Lectures: lecture log, syllabus progress | later |
 | 4 | Student leave notes (staff leave is built in 2a) | later |
-| 5+ | Ideas only: parent portal, SMS/WhatsApp alerts | not planned |
+| 5+ | Ideas only: parent portal, automatic SMS/WhatsApp sending (paid) | not planned |
 
 Build **only the phase you are asked for**. Design phase 0 so later modules plug
 in without rewriting it.
@@ -252,6 +252,9 @@ differ from Kamalganj; a new branch starts with a copy.
 - **Discount while paying** can be an overall discount on the total pending fees, or a discount
   on the payment itself.
 - **Cancel registration** (with reason): the student is marked as left with the reason on record.
+- **Fee reminders** (owner's request, 2026-11-30): WhatsApp click-to-chat from the office phone (free)
+  2 days before the 20th, on the 20th and 2 days after, plus one-tap calls with a log of what the
+  parent said. No paid sending or recorded calls. See `docs/modules/fees.md`.
 
 ### Screens
 

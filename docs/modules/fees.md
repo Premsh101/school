@@ -174,3 +174,26 @@ The lists, dashboard and reports work the position out in SQL (`positionSql` in
 - Not built: import of the v1 fees backup (`reference/school-fees-v1/` is not in the
   repository), SMS. Dashboard and reports other than the pending lists do not add late fees
   to "overdue"; a receipt's late fee is part of the cash collected.
+
+## Fee reminders (owner's request, 2026-11-30)
+
+Menu → Fee reminders (admin, management and accountants), with a home page tile showing how many
+parents are still to be reminded.
+
+- **Rounds.** The fee is due by the 20th (the late fee starts after it). Reminders go out
+  **2 days before** (18th–19th), on the **last day** (20th–21st) and **2 days after** as
+  "overdue" (22nd to month end). From the 1st to the 17th the previous month's overdue round
+  carries on, for students who still owe a past month. Rules in `src/shared/reminders.ts`.
+- **Who.** Students studying whose fee due so far is not paid (in the overdue round from the 1st to
+  the 17th: only those owing a past month). Those not yet reminded in the round come first.
+- **WhatsApp, free.** The WhatsApp button opens WhatsApp on the office phone with the message
+  ready (Hindi, then English: student, class, amount, due date, late fee so far, school). The office
+  presses send. It is noted as sent when the button is tapped. Numbers are read as Indian mobiles
+  (spaces, +91, 0 are fine); the second phone is used when the first is not a mobile.
+  Fully automatic sending needs the paid WhatsApp Business API (about ₹0.12 a message through
+  Meta) and a stored token, so it is left out under the free-plan rule.
+- **Calls.** Call opens the phone's dialler and a form for what the parent said: Will pay (with
+  the date), No answer, Busy, Wrong number, Other, and a note. Automatic recorded voice calls need
+  a paid calling service (roughly ₹0.15–5 a minute), so they are left out too.
+- **Report:** Reports → Fees → Fee reminders given (date, student, how, round, what the parent
+  said, who reminded). Table `fee_reminders`, migration `0013_fee_reminders.sql`; in the backup.

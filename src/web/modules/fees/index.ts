@@ -5,6 +5,7 @@ import { DashboardPage, FeesHomeWidget } from './Dashboard';
 import { EditFeesPage } from './EditFees';
 import { RateChartPage } from './RateChart';
 import { ReceiptPage } from './Receipt';
+import { RemindersHomeWidget, RemindersPage } from './Reminders';
 import { REPORTS } from '../../../shared/fees-api';
 import { FeeReportsRedirect } from './Dashboard';
 import { StudentFeesPage } from './StudentFees';
@@ -16,6 +17,7 @@ export const feesWebModule: WebModule = {
   routes: [
     { path: '', component: DashboardPage, permission: 'fees.view' },
     { path: 'collect', component: CollectPage, permission: 'fees.collect' },
+    { path: 'reminders', component: RemindersPage, permission: 'fees.collect' },
     { path: 'student/:id', component: StudentFeesPage, permission: 'fees.view' },
     { path: 'student/:id/edit', component: EditFeesPage, permission: 'fees.edit' },
     { path: 'receipt/:id', component: ReceiptPage, permission: 'fees.view' },
@@ -26,6 +28,13 @@ export const feesWebModule: WebModule = {
   navItems: [
     { to: '/fees', label: 'Fees', icon: 'rupee', permission: 'fees.view' },
     { to: '/fees/collect', label: 'Collect fee', icon: 'collect', permission: 'fees.collect' },
+    {
+      to: '/fees/reminders',
+      label: 'Fee reminders',
+      icon: 'phone',
+      permission: 'fees.collect',
+      group: 'school',
+    },
     {
       to: '/fees/rates',
       label: 'Fee rate chart',
@@ -49,7 +58,10 @@ export const feesWebModule: WebModule = {
     icon: 'rupee',
     list: REPORTS,
   },
-  dashboardWidgets: [{ id: 'fees-summary', component: FeesHomeWidget, permission: 'fees.view' }],
+  dashboardWidgets: [
+    { id: 'fees-summary', component: FeesHomeWidget, permission: 'fees.view' },
+    { id: 'fees-reminders', component: RemindersHomeWidget, permission: 'fees.collect' },
+  ],
   studentLinks: [
     { to: (enrolmentId) => `/fees/student/${enrolmentId}`, label: 'Fees', permission: 'fees.view' },
   ],

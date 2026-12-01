@@ -29,6 +29,22 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-12-01 — Fee reminders on WhatsApp and by phone
+
+Owner's request: WhatsApp reminders 2 days before, on the day and 2 days after the fee date, and
+recorded calls, "free or very minimal". The owner did not answer which date or which way, so:
+
+- **Due date = the 20th**, the day the late fee starts from; rounds on the 18th, 20th and 22nd.
+  Each round's list stays open until the next one, so a missed day is not lost.
+- **Click-to-chat (`wa.me`) from the office phone**, free and with no secret to store. The paid
+  WhatsApp Business API would send by itself, but costs per message and needs a stored token; it
+  can be added later behind `wrangler secret` if the owner wants it.
+- **No automatic recorded calls**: every provider charges per minute. A one-tap call with a
+  log of what the parent said covers the follow-up for free.
+- Messages are Hindi first, then English, built in one pure function with tests.
+- Teacher names and the timetable photo are still not loaded: parts of the handwriting are
+  unclear, so they are entered in Staff and Timetable rather than guessed.
+
 ## 2026-11-30 — Exams and marks (module `marks`)
 
 Owner's request: "students marks". The owner has not yet said how the school grades, so:
