@@ -150,6 +150,9 @@ knows `admin@123` could sign in as the admin. The same goes for `manager@123`: s
 
 ## Step 7. Set up the school for daily use
 
+The admin's home page shows a **Getting started** list with these steps; each one is a link, and it
+goes away once they are done.
+
 1. **Check the schools.** Tap **More**, then **Branches**. Tap a school to add its address and phone (they print on receipts). The short code is printed on receipt numbers (`KMG-00001`, `KNJ-00001`).
 2. **Check the fees.** Tap **More**, then **Fee rate chart**. Use the **Branch** box to switch between Kamalganj and Kannauj. Tap **Edit** on a class group to change any amount for that school.
 3. **Make logins for your people.** Tap **More**, then **Logins**, then **Add login**:

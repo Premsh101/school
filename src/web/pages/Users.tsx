@@ -85,7 +85,10 @@ function UserSheet({ user, onClose }: { user: UserRow | null; onClose: () => voi
     role: (user?.role ?? 'accountant') as Role,
     collects_fees: user?.extra_roles.includes('accountant') ?? false,
     staff_id: user?.staff_id ? String(user.staff_id) : '',
-    branch_ids: user?.branch_ids ?? (schools.length === 1 ? [schools[0]!.id] : []),
+    // A new login starts with the school being worked in (or the only one) ticked.
+    branch_ids:
+      user?.branch_ids ??
+      (boot.user.branch_id ? [boot.user.branch_id] : schools.length === 1 ? [schools[0]!.id] : []),
     password: '',
     active: user ? !!user.active : true,
   });

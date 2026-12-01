@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDate } from '../../shared/dates';
-import type { HomeSummary } from '../../shared/types';
+import type { TeacherClasses } from '../../shared/teachers';
+import type { HomeSummary, UserRow } from '../../shared/types';
 import { api, query } from '../app/api';
 import { useBoot } from '../app/boot';
 import { t } from '../app/i18n';
@@ -97,6 +99,7 @@ export function HomePage() {
           )}
         </p>
       )}
+      {boot.can('users.manage') && h && <GettingStarted summary={h} />}
       {boot.user.roles.includes('teacher') && (
         <div className="stack" style={{ margin: '14px 0' }}>
           <CheckInCard />
@@ -209,6 +212,95 @@ export function HomePage() {
 
       <ShortcutGrid />
     </div>
+  );
+}
+
+/**
+ * The admin's first steps for a new school, each linking to its page. It goes away once every
+ * step is done, or when hidden.
+ */
+function GettingStarted({ summary }: { summary: HomeSummary }) {
+  const boot = useBoot();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem('getting-started-hidden') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const users = useQuery({
+    queryKey: ['users'],
+    queryFn: () => api.get<UserRow[]>('/users'),
+    enabled: !hidden,
+  });
+  const classes = useQuery({
+    queryKey: ['teachers', 'classes', boot.user.branch_id, boot.session?.id],
+    queryFn: () =>
+      api.get<TeacherClasses>(
+        `/teachers/classes${query({ branch_id: boot.user.branch_id, session_id: boot.session?.id })}`,
+      ),
+    enabled: !hidden && !!boot.user.branch_id,
+  });
+  if (hidden || !users.data) return null;
+  const count = (rows: { count: number }[]) => rows.reduce((n, r) => n + r.count, 0);
+  const steps = [
+    {
+      done: count(summary.staff) > 0,
+      to: '/staff',
+      label: t('Add your staff, with phone numbers'),
+    },
+    {
+      done: users.data.some((u) => u.role === 'teacher' || u.role === 'accountant'),
+      to: '/users',
+      label: t('Make logins for teachers and the fee counter'),
+    },
+    {
+      done: count(summary.students) > 0,
+      to: '/students/import',
+      label: t('Add students (one by one, or import an Excel list)'),
+    },
+    ...(boot.user.branch_id
+      ? [
+          {
+            done: !!classes.data?.sections.some((s) => s.class_teacher),
+            to: '/class-teachers',
+            label: t('Choose a class teacher for each class'),
+          },
+        ]
+      : []),
+    { done: false, to: '/fees/rates', label: t('Check the fee rate chart') },
+  ];
+  if (steps.filter((x) => x.to !== '/fees/rates').every((x) => x.done)) return null;
+  const hide = () => {
+    try {
+      localStorage.setItem('getting-started-hidden', '1');
+    } catch {
+      /* private mode: hidden until the page is closed */
+    }
+    setHidden(true);
+  };
+  return (
+    <section className="card stack" style={{ margin: '14px 0' }}>
+      <div className="row">
+        <h2 className="grow">{t('Getting started')}</h2>
+        <button type="button" className="btn small" onClick={hide}>
+          {t('Hide')}
+        </button>
+      </div>
+      <ol className="steps">
+        {steps.map((x) => (
+          <li key={x.to} className={x.done ? 'done' : ''}>
+            <Link to={x.to}>
+              <span className="tick" aria-hidden="true">
+                {x.done ? '✓' : ''}
+              </span>
+              <span className="grow">{x.label}</span>
+              <Icon name="chevron" />
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

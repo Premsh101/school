@@ -76,6 +76,7 @@ export function PlaceFields({
       <div className="grid2">
         <TextField
           label={t('Roll number')}
+          hint={t('Leave empty for the next number')}
           value={value.roll_no}
           onChange={(roll_no) => onChange({ ...value, roll_no: roll_no.replace(/\D/g, '') })}
           error={err('roll_no')}
