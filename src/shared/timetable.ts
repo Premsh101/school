@@ -202,19 +202,20 @@ export interface ArrangementDay {
   teachers: { id: number; name: string }[];
 }
 
+// For the office (who was away, who took which class); teachers see their own day on My class.
 export const TIMETABLE_REPORTS = [
   {
     id: 'arrangements',
     name: 'Arrangement register',
     description: 'Every arrangement in a period: who was away, which class, and who took it.',
     filters: ['dates', 'branch'],
-    permission: 'timetable.view',
+    permission: 'timetable.arrange',
   },
   {
     id: 'workload',
     name: 'Teacher workload',
     description: 'Periods each teacher takes in a week, and arrangements taken in a period.',
     filters: ['dates', 'branch'],
-    permission: 'timetable.view',
+    permission: 'timetable.arrange',
   },
 ] as const satisfies readonly (ReportDef & { permission: string })[];

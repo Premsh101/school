@@ -29,6 +29,25 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-12-01 — Review of the teacher features
+
+An independent review found no way for a teacher to reach another class's or person's data, and
+these bugs, all fixed with tests:
+
+- From the 1st to the 17th the class teacher's fee list showed this month's fee (due on the 20th)
+  as late; it now lists only those late in the current round, and a reminder for someone who is not
+  late is refused.
+- A teacher moved to another school kept the old school's classes; a teacher's classes now count
+  only in their own staff member's school.
+- A teacher login must be for someone on the staff and include that person's school.
+- My leave counts requests still waiting against what is left (as the server already did).
+- Checking in after the office marked the person absent is refused with a clear message.
+- Editing an older login named like a phone number no longer renames it; wrong sign-in attempts
+  count against the login actually found.
+- The Logins page lists staff of every school for the admin.
+- The arrangement and workload reports are for the office (`timetable.arrange`); a teacher sees
+  their own day on My class.
+
 ## 2026-12-01 — Teacher features: gaps closed
 
 Checked the teacher features against the brief before going live. Added: a comment when leave is

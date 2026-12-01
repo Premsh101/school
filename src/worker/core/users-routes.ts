@@ -66,6 +66,22 @@ async function staffFor(db: D1Database, input: UserInput, userId: number | null)
       active: number;
     }>();
   if (!staff) throw notFound('Staff member');
+  if (!staff.active && input.role === 'teacher')
+    throw new AppError(
+      400,
+      `${staff.name} is no longer on the staff. Switch them on under Staff first.`,
+      {
+        staff_id: 'Not on the staff',
+      },
+    );
+  if (
+    input.role === 'teacher' &&
+    input.branch_ids.length > 0 &&
+    !input.branch_ids.includes(staff.branch_id)
+  )
+    throw new AppError(400, `Tick ${staff.name}'s own school for this teacher login.`, {
+      branch_ids: 'Their school is not ticked',
+    });
   if (staff.user_id !== null && staff.user_id !== userId)
     throw new AppError(409, `${staff.name} already has another login.`, {
       staff_id: 'Already has a login',
@@ -152,9 +168,17 @@ userRoutes.put('/users/:id', async (c) => {
   const db = c.env.DB;
   const actor = c.get('user');
   const id = intParam(c.req.param('id'), 'Login');
-  const input = parse(userInput, await c.req.json());
+  const body = (await c.req.json()) as { username?: unknown };
+  const input = parse(userInput, body);
   const existing = await db.prepare(`${SELECT} WHERE u.id = ?`).bind(id).first<Row>();
   if (!existing) throw notFound('Login');
+  // An older username written like a phone number (09876543210) is kept as it is unless changed.
+  if (
+    String(body.username ?? '')
+      .trim()
+      .toLowerCase() === existing.username.toLowerCase()
+  )
+    input.username = existing.username;
   const self = id === actor.id;
   if (self && (input.role !== actor.role || !input.active)) {
     throw new AppError(400, 'You cannot change your own role or switch off your own login.');

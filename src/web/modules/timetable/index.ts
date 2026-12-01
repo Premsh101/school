@@ -33,7 +33,7 @@ export const timetableWebModule: WebModule = {
   reports: {
     title: 'Timetable',
     endpoint: '/timetable/reports',
-    permission: 'timetable.view',
+    permission: 'timetable.arrange',
     icon: 'table',
     list: TIMETABLE_REPORTS,
   },

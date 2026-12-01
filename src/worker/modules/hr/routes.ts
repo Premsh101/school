@@ -534,13 +534,18 @@ routes.get('/leave/mine', requirePermission('hr.leave.own'), async (c) => {
       .bind(staff.id),
     db
       .prepare(
-        `SELECT leave_type_id, SUM(units) AS n FROM leave_requests
-          WHERE staff_id = ? AND session_id = ? AND status = 'approved' GROUP BY leave_type_id`,
+        `SELECT leave_type_id, SUM(CASE WHEN status = 'approved' THEN units ELSE 0 END) AS n,
+                SUM(CASE WHEN status = 'pending' THEN units ELSE 0 END) AS waiting
+           FROM leave_requests
+          WHERE staff_id = ? AND session_id = ? AND status IN ('approved', 'pending') GROUP BY leave_type_id`,
       )
       .bind(staff.id, sessionId),
   ]);
   const usedMap = new Map(
-    (used!.results as { leave_type_id: number; n: number }[]).map((r) => [r.leave_type_id, r.n]),
+    (used!.results as { leave_type_id: number; n: number; waiting: number }[]).map((r) => [
+      r.leave_type_id,
+      r,
+    ]),
   );
   const typeRows = types!.results as LeaveType[];
   return c.json({
@@ -551,7 +556,9 @@ routes.get('/leave/mine', requirePermission('hr.leave.own'), async (c) => {
       leave_type_id: t.id,
       code: t.code,
       quota_units: t.yearly_days * 2,
-      used_units: usedMap.get(t.id) ?? 0,
+      used_units: usedMap.get(t.id)?.n ?? 0,
+      // Asked for and not answered yet: already counted against what is left.
+      waiting_units: usedMap.get(t.id)?.waiting ?? 0,
     })),
   });
 });
@@ -1052,10 +1059,16 @@ routes.post('/me/check-in', requirePermission('hr.me'), async (c) => {
   ]);
   const before = already!.results[0] as { in_at: string } | undefined;
   if (before) throw new AppError(409, `You already checked in today at ${istTime(before.in_at)}.`);
-  if ((mark!.results[0] as { status: string } | undefined)?.status === 'leave')
+  const marked = (mark!.results[0] as { status: string } | undefined)?.status;
+  if (marked === 'leave')
     throw new AppError(
       400,
       'You are on leave today. Ask the office if you have come in after all.',
+    );
+  if (marked === 'absent')
+    throw new AppError(
+      409,
+      'The office has marked you absent today. Ask them to change it, then check in.',
     );
   const now = new Date().toISOString();
   await db.batch([

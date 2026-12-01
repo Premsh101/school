@@ -24,7 +24,13 @@ interface MyLeave {
   staff: { id: number; name: string };
   types: LeaveType[];
   requests: LeaveRequest[];
-  balance: { leave_type_id: number; code: string; quota_units: number; used_units: number }[];
+  balance: {
+    leave_type_id: number;
+    code: string;
+    quota_units: number;
+    used_units: number;
+    waiting_units: number;
+  }[];
 }
 
 /** A teacher's own leave: what is left, asking for leave, and the answer from the office. */
@@ -83,9 +89,11 @@ export function MyLeavePage() {
                 <span key={b.leave_type_id} className="chip">
                   {t('{code}: {left} of {all} days left', {
                     code: b.code,
-                    left: unitsAsDays(Math.max(0, b.quota_units - b.used_units)),
+                    left: unitsAsDays(Math.max(0, b.quota_units - b.used_units - b.waiting_units)),
                     all: unitsAsDays(b.quota_units),
                   })}
+                  {b.waiting_units > 0 &&
+                    ` (${t('{n} waiting', { n: unitsAsDays(b.waiting_units) })})`}
                 </span>
               ))}
           </div>

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { addDays, todayIST } from '../src/shared/dates';
 import { isSunday } from '../src/shared/hr';
 import { normalizeUsername } from '../src/shared/schemas';
-import { addLogin, Client, sectionId, setupSchool, signIn } from './helpers';
+import { addLogin, Client, OWNER, sectionId, setupSchool, signIn } from './helpers';
 
 let owner: Client;
 let manager: Client;
@@ -541,5 +541,132 @@ describe('a teacher’s periods today, and leave answered with a comment', () =>
       decision_note: 'Exams that week',
       decided_by_name: 'Manager',
     });
+  });
+});
+
+describe('fixes from the review', () => {
+  it('lists for reminding only students who are late in this round', async () => {
+    const all = (await teacher.get(`/fees/reminders?session_id=1&section_id=${c1}&everyone=1`))
+      .data;
+    expect(all.rows.filter((r: any) => r.owing_now).length).toBe(all.total);
+  });
+
+  it('counts leave still waiting against what is left', async () => {
+    const me = (await teacher.get('/hr/leave/mine?session_id=1')).data;
+    const cl = me.types.find((t: any) => t.code === 'CL');
+    expect(
+      (
+        await teacher.post('/hr/leave/mine', {
+          leave_type_id: cl.id,
+          from_date: '2027-03-02',
+          to_date: '2027-03-02',
+        })
+      ).status,
+    ).toBe(200);
+    const after = (await teacher.get('/hr/leave/mine?session_id=1')).data;
+    expect(after.balance.find((b: any) => b.code === 'CL').waiting_units).toBe(2);
+  });
+
+  it('does not check in someone the office marked absent', async () => {
+    if (isSunday(today)) return;
+    expect(
+      (
+        await manager.put('/hr/attendance', {
+          branch_id: 1,
+          date: today,
+          marks: [{ staff_id: staff.Virendra, status: 'absent' }],
+        })
+      ).status,
+    ).toBe(200);
+    const res = await both.post('/hr/me/check-in', {});
+    expect(res.status).toBe(409);
+    expect(res.data.error).toMatch(/marked you absent/);
+  });
+
+  it('checks a teacher login against its staff member', async () => {
+    const res = await owner.post('/staff', {
+      name: 'Gone',
+      phone: '9876577777',
+      branch_id: 1,
+      active: false,
+    });
+    expect(res.status).toBe(200);
+    const gone = await env.DB.prepare("SELECT id FROM staff WHERE name = 'Gone'").first<{
+      id: number;
+    }>();
+    const add = (over: object) =>
+      owner.post('/users', {
+        username: '9876577777',
+        name: 'Gone',
+        role: 'teacher',
+        staff_id: gone!.id,
+        password: 'first-pass-1',
+        ...over,
+      });
+    expect((await add({})).status).toBe(400);
+    await env.DB.prepare('UPDATE staff SET active = 1 WHERE id = ?').bind(gone!.id).run();
+    if (!(await env.DB.prepare('SELECT 1 FROM branches WHERE id = 2').first()))
+      expect((await owner.post('/branches', { name: 'Kannauj', code: 'KNJ' })).status).toBe(200);
+    const wrongSchool = await add({ branch_ids: [2] });
+    expect(wrongSchool.status).toBe(400);
+    expect(wrongSchool.data.error).toMatch(/own school/);
+  });
+
+  it('keeps an older phone-like username when the login is edited', async () => {
+    const users = (await owner.get('/users')).data;
+    const old = users.find((u: any) => u.username === '09876599999');
+    const res = await owner.put(`/users/${old.id}`, {
+      username: '09876599999',
+      name: 'Old',
+      role: 'accountant',
+      branch_ids: [1],
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect((await owner.get('/users')).data.find((u: any) => u.id === old.id).username).toBe(
+      '09876599999',
+    );
+  });
+
+  it('lists every school’s staff for the Logins page, for the admin only', async () => {
+    expect(
+      (await owner.post('/staff', { name: 'Kannauj teacher', phone: '9876566666', branch_id: 2 }))
+        .status,
+    ).toBe(200);
+    const inKmg = await signIn(OWNER.username, OWNER.password, 1);
+    const names = (await inKmg.get('/staff?all=1')).data.map((s: any) => s.name);
+    expect(names).toContain('Kannauj teacher');
+    expect((await inKmg.get('/staff')).data.map((s: any) => s.name)).not.toContain(
+      'Kannauj teacher',
+    );
+    const mgr1 = await signIn('manager', 'manager-pass-1', 1);
+    expect((await mgr1.get('/staff?all=1')).data.map((s: any) => s.name)).not.toContain(
+      'Kannauj teacher',
+    );
+  });
+
+  it('keeps the office reports for the office', async () => {
+    expect((await teacher.get('/timetable/reports/arrangements')).status).toBe(403);
+    expect((await manager.get('/timetable/reports/arrangements')).status).toBe(200);
+  });
+
+  it('takes the old school’s classes away from a teacher moved to another school', async () => {
+    expect(
+      (await both.get('/attendance/overview?branch_id=1&session_id=1')).data.sections.map(
+        (s: any) => s.label,
+      ),
+    ).toEqual(['Class 2 A']);
+    expect(
+      (
+        await manager.put(`/staff/${staff.Virendra}`, {
+          name: 'Virendra',
+          phone: '9876522222',
+          branch_id: 2,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await both.get('/attendance/overview?branch_id=1&session_id=1')).data.sections).toEqual(
+      [],
+    );
+    expect((await both.get('/teachers/mine?session_id=1')).data.classes).toEqual([]);
   });
 });

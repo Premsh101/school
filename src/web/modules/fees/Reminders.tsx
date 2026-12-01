@@ -329,8 +329,9 @@ export function ClassReminders({ sectionId }: { sectionId: number }) {
   const d = list.data;
   if (list.error) return <ErrorNote error={list.error} />;
   if (!d) return <Loading />;
-  const owing = d.rows.filter((r) => r.overdue > 0);
-  const paid = d.rows.filter((r) => r.overdue <= 0);
+  // From the 1st to the 17th this month's fee is not due yet: only those owing a past month.
+  const owing = d.rows.filter((r) => r.owing_now);
+  const paid = d.rows.filter((r) => !r.owing_now);
   return (
     <div className="stack">
       <div className="row">
@@ -358,7 +359,7 @@ export function ClassReminders({ sectionId }: { sectionId: number }) {
       )}
       {paid.length > 0 && (
         <details className="card">
-          <summary>{t('{n} students with nothing due', { n: paid.length })}</summary>
+          <summary>{t('{n} students with nothing late', { n: paid.length })}</summary>
           <ul className="plain-list">
             {paid.map((r) => (
               <li key={r.enrolment_id}>

@@ -75,7 +75,8 @@ reminders.get('/', requirePermission('fees.remind'), async (c) => {
     db
       .prepare(
         `SELECT e.id AS enrolment_id, s.name, s.father_name, s.phone, s.phone2, e.branch_id,
-                cl.name || ' ' || sec.name AS class_label, e.roll_no, ${pos.overdue} AS overdue, ${doneCount} AS done_n
+                cl.name || ' ' || sec.name AS class_label, e.roll_no, ${pos.overdue} AS overdue, ${doneCount} AS done_n,
+                ${owing} > 0 AS owing_now
            ${STUDENT_JOINS} ${everyone ? base : where}
           ORDER BY ${everyone ? 'e.roll_no IS NULL, e.roll_no, s.name' : 'done_n > 0, overdue DESC, s.name'} LIMIT ?5 OFFSET ?6`,
       )
@@ -159,11 +160,18 @@ reminders.post('/', requirePermission('fees.remind'), async (c) => {
   assertBranch(user, enrolment.branch_id);
   assertSection(await sectionLimit(c, 'fees.remind', enrolment.session_id), enrolment.section_id);
   const round = reminderRound(today);
-  const pos = positionSql(monthsStarted(enrolment, today));
+  const months = monthsStarted(enrolment, today);
+  const pos = positionSql(months);
+  const owing = round.past_only ? positionSql(months - 1).overdue : pos.overdue;
   const owed = await db
-    .prepare(`SELECT ${pos.overdue} AS overdue ${STUDENT_JOINS} WHERE e.id = ?`)
+    .prepare(`SELECT ${pos.overdue} AS overdue, ${owing} AS late ${STUDENT_JOINS} WHERE e.id = ?`)
     .bind(enrolment.id)
-    .first<{ overdue: number }>();
+    .first<{ overdue: number; late: number }>();
+  if (!owed || owed.late <= 0)
+    throw new AppError(
+      409,
+      `Nothing is late for this student yet. This month's fee is due by ${round.due_date.slice(8)}th; reminders start on the 18th.`,
+    );
   await db
     .prepare(
       `INSERT INTO fee_reminders (branch_id, session_id, enrolment_id, month, stage, channel, outcome,

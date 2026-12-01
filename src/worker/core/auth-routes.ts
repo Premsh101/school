@@ -155,25 +155,35 @@ authRoutes.post('/auth/login', async (c) => {
   const ip = c.req.header('cf-connecting-ip') ?? 'local';
   const now = Math.floor(Date.now() / 1000);
   const since = now - WINDOW_SECONDS;
-  const [byNameIp, byName, byIp, userRows] = await db.batch<Record<string, unknown>>([
+  const user = await db
+    .prepare(
+      'SELECT id, name, role, username, password_hash, active FROM users WHERE username IN (?1, ?2) ORDER BY username = ?1 DESC LIMIT 1',
+    )
+    .bind(typed, username)
+    .first<{
+      id: number;
+      name: string;
+      role: 'admin';
+      username: string;
+      password_hash: string;
+      active: number;
+    }>();
+  // Wrong tries count against the login that was found (or the typed name, if none was).
+  const key = user?.username ?? username;
+  const [byNameIp, byName, byIp] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
         'SELECT COUNT(*) AS n, MIN(at) AS first FROM login_attempts WHERE username = ? AND ip = ? AND at > ?',
       )
-      .bind(username, ip, since),
+      .bind(key, ip, since),
     db
       .prepare(
         'SELECT COUNT(*) AS n, MIN(at) AS first FROM login_attempts WHERE username = ? AND at > ?',
       )
-      .bind(username, since),
+      .bind(key, since),
     db
       .prepare('SELECT COUNT(*) AS n, MIN(at) AS first FROM login_attempts WHERE ip = ? AND at > ?')
       .bind(ip, since),
-    db
-      .prepare(
-        'SELECT id, name, role, password_hash, active FROM users WHERE username IN (?1, ?2) ORDER BY username = ?1 DESC LIMIT 1',
-      )
-      .bind(typed, username),
   ]);
   const nameIpFails = byNameIp!.results[0] as { n: number; first: number | null };
   const nameFails = byName!.results[0] as { n: number; first: number | null };
@@ -191,8 +201,6 @@ authRoutes.post('/auth/login', async (c) => {
       `Too many wrong attempts. Wait ${minutes} minutes and try again, or ask the admin to reset your password.`,
     );
   }
-  const user = userRows!.results[0] as
-    { id: number; name: string; role: 'admin'; password_hash: string; active: number } | undefined;
   // An unknown username is hashed against a fixed value too, so it takes as long to answer as a
   // known one and the reply time does not tell a stranger which usernames exist.
   const verified = await verifyPassword(input.password, user ? user.password_hash : DUMMY_HASH);
@@ -201,7 +209,7 @@ authRoutes.post('/auth/login', async (c) => {
     await db.batch([
       db
         .prepare('INSERT INTO login_attempts (username, ip, at) VALUES (?, ?, ?)')
-        .bind(username, ip, now),
+        .bind(key, ip, now),
       db.prepare('DELETE FROM login_attempts WHERE at < ?').bind(now - 24 * 60 * 60),
     ]);
     if (user && ok)
@@ -211,7 +219,7 @@ authRoutes.post('/auth/login', async (c) => {
   await checkSchoolChoice(c, user, input.branch_id);
   const statements = [
     await startSession(c, user.id, input.branch_id),
-    db.prepare('DELETE FROM login_attempts WHERE username = ?').bind(username),
+    db.prepare('DELETE FROM login_attempts WHERE username = ?').bind(key),
     db.prepare('DELETE FROM auth_sessions WHERE expires_at < ?').bind(now),
   ];
   if (needsRehash(user.password_hash)) {

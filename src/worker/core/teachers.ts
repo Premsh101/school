@@ -42,10 +42,13 @@ export async function sectionLimit(
   const staff = await staffOfUser(c.env.DB, user.id);
   if (!staff) return [];
   const { results } = await c.env.DB.prepare(
-    `SELECT section_id FROM class_teachers WHERE staff_id = ?1 AND session_id = ?2
-     ${purpose === 'teach' ? 'UNION SELECT section_id FROM teacher_subjects WHERE staff_id = ?1 AND session_id = ?2' : ''}`,
+    // Only classes of the teacher's own school: someone moved to another school loses the old ones.
+    `SELECT x.section_id FROM (
+       SELECT section_id FROM class_teachers WHERE staff_id = ?1 AND session_id = ?2
+       ${purpose === 'teach' ? 'UNION SELECT section_id FROM teacher_subjects WHERE staff_id = ?1 AND session_id = ?2' : ''}
+     ) x JOIN sections sec ON sec.id = x.section_id WHERE sec.branch_id = ?3`,
   )
-    .bind(staff.id, sessionId)
+    .bind(staff.id, sessionId, staff.branch_id)
     .all<{ section_id: number }>();
   return results.map((r) => r.section_id);
 }
@@ -81,6 +84,10 @@ export async function subjectsTaught(
       'SELECT subject FROM teacher_subjects WHERE staff_id = ? AND session_id = ? AND section_id = ?',
     ).bind(staff.id, sessionId, sectionId),
   ]);
+  const own = await c.env.DB.prepare('SELECT 1 FROM sections WHERE id = ? AND branch_id = ?')
+    .bind(sectionId, staff.branch_id)
+    .first();
+  if (!own) return [];
   if (ct!.results.length) return 'all';
   return (subjects!.results as { subject: string }[]).map((s) => s.subject.toLowerCase());
 }
@@ -274,16 +281,16 @@ teacherRoutes.get('/teachers/mine', requirePermission('teaching.mine'), async (c
         `SELECT sec.id AS section_id, sec.class_id, ${label} AS label, sec.branch_id,
                 (SELECT COUNT(*) FROM enrolments e WHERE e.section_id = sec.id AND e.session_id = ?2 AND e.status = 'studying') AS students
            FROM class_teachers ct JOIN sections sec ON sec.id = ct.section_id JOIN classes cl ON cl.id = sec.class_id
-          WHERE ct.staff_id = ?1 AND ct.session_id = ?2 ORDER BY cl.sort_order, sec.name`,
+          WHERE ct.staff_id = ?1 AND ct.session_id = ?2 AND sec.branch_id = ?3 ORDER BY cl.sort_order, sec.name`,
       )
-      .bind(staff.id, sessionId),
+      .bind(staff.id, sessionId, staff.branch_id),
     db
       .prepare(
         `SELECT ts.section_id, ${label} AS label, ts.subject
            FROM teacher_subjects ts JOIN sections sec ON sec.id = ts.section_id JOIN classes cl ON cl.id = sec.class_id
-          WHERE ts.staff_id = ?1 AND ts.session_id = ?2 ORDER BY cl.sort_order, sec.name, ts.subject`,
+          WHERE ts.staff_id = ?1 AND ts.session_id = ?2 AND sec.branch_id = ?3 ORDER BY cl.sort_order, sec.name, ts.subject`,
       )
-      .bind(staff.id, sessionId),
+      .bind(staff.id, sessionId, staff.branch_id),
   ]);
   return c.json<MyTeaching>({
     staff,

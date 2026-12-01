@@ -113,8 +113,8 @@ function UserSheet({ user, onClose }: { user: UserRow | null; onClose: () => voi
   const err = fieldErrors(save.error);
   // Staff members without a login (and this login's own), for linking.
   const staff = useQuery({
-    queryKey: ['staff', 'for-logins'],
-    queryFn: () => api.get<StaffRow[]>('/staff'),
+    queryKey: ['staff', 'for-logins', 'all'],
+    queryFn: () => api.get<StaffRow[]>('/staff?all=1'),
   });
   const staffOptions = (staff.data ?? [])
     .filter((s) => s.active && (s.user_id === null || s.user_id === user?.id))

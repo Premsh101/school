@@ -139,6 +139,8 @@ export interface ReminderRow {
   roll_no: number | null;
   overdue: number;
   late_fee: number;
+  /** True when the student is to be reminded in this round (from the 1st to the 17th: owes a past month). */
+  owing_now: number;
   /** Reminders already given in this round (newest first). */
   done: {
     channel: 'whatsapp' | 'call';
