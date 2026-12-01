@@ -1,6 +1,10 @@
 import type { ComponentType } from 'react';
 import type { ReportDef } from '../../shared/reports';
+import { attendanceWebModule } from './attendance';
 import { feesWebModule } from './fees';
+import { hrWebModule } from './hr';
+import { marksWebModule } from './marks';
+import { timetableWebModule } from './timetable';
 
 /**
  * What every feature module (fees, attendance, lectures, leave) gives the web shell.
@@ -37,4 +41,10 @@ export interface WebModule {
 }
 
 /** Add modules here as they are built. */
-export const webModules: WebModule[] = [feesWebModule];
+export const webModules: WebModule[] = [
+  feesWebModule,
+  attendanceWebModule,
+  hrWebModule,
+  timetableWebModule,
+  marksWebModule,
+];

@@ -2,3 +2,4 @@ dist
 .wrangler
 package-lock.json
 CLAUDE.md
+.claude

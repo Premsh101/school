@@ -27,6 +27,7 @@ export class Client {
   get = <T = any>(path: string) => this.call<T>('GET', path);
   post = <T = any>(path: string, body?: unknown) => this.call<T>('POST', path, body ?? {});
   put = <T = any>(path: string, body?: unknown) => this.call<T>('PUT', path, body ?? {});
+  delete = <T = any>(path: string) => this.call<T>('DELETE', path);
 }
 
 export const OWNER = { username: 'owner', password: 'owner-pass-1' };

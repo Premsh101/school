@@ -367,6 +367,9 @@ function CollectForm({ detail }: { detail: StudentFeeDetail }) {
   const [discountValue, setDiscountValue] = useState('');
   const [lateChoice, setLateChoice] = useState<LateChoice>('take');
   const [note, setNote] = useState('');
+  // Sent with the save: if the answer is lost and the cashier taps again, the server returns the
+  // first receipt instead of recording the payment twice.
+  const [requestId] = useState(() => crypto.randomUUID());
   const settle = Number(amount) || 0;
   const value = Number(discountValue) || 0;
   // "This payment": the discount comes out of the amount being cleared.
@@ -393,6 +396,7 @@ function CollectForm({ detail }: { detail: StudentFeeDetail }) {
         mode,
         reference,
         note,
+        request_id: requestId,
       }),
     onSuccess: async (res) => {
       await client.invalidateQueries({ queryKey: ['fees'] });

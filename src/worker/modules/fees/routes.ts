@@ -29,7 +29,6 @@ import type {
   ReceiptDetail,
   ReceiptRow,
   StudentFeeDetail,
-  TransportRoute,
 } from '../../../shared/fees-api';
 import { formatINR } from '../../../shared/format';
 import { can } from '../../../shared/permissions';
@@ -38,6 +37,7 @@ import { audit } from '../../core/audit';
 import { assertBranch, requirePermission, scopeSql } from '../../core/auth';
 import { AppError, intParam, notFound, parse } from '../../core/errors';
 import type { AppEnv, Ctx } from '../../env';
+import { reminders } from './reminders';
 import { runReport } from './reports';
 import {
   cancelInput,
@@ -46,7 +46,6 @@ import {
   ratesStartInput,
   receiptInput,
   studentFeesInput,
-  transportRouteInput,
 } from './schema';
 import {
   afterEnrolments,
@@ -178,7 +177,6 @@ interface FeeRow {
   counter_discount: number;
   late_fee_paid: number;
   late_fee_waived: number;
-  transport_route_id: number | null;
   transport_from: string;
   transport_to: string;
 }
@@ -204,7 +202,7 @@ async function loadStudentFees(
       db
         .prepare(
           `SELECT months, items, discount_reason, paid, counter_discount, late_fee_paid, late_fee_waived,
-                  transport_route_id, transport_from, transport_to FROM student_fees WHERE enrolment_id = ?`,
+                  transport_from, transport_to FROM student_fees WHERE enrolment_id = ?`,
         )
         .bind(enrolmentId),
       db
@@ -282,8 +280,8 @@ async function loadStudentFees(
     late_fee: late,
     waivers: waiverRes!.results as StudentFeeDetail['waivers'],
     transport:
-      raw.transport_route_id || raw.transport_from
-        ? { route_id: raw.transport_route_id, from: raw.transport_from, to: raw.transport_to }
+      raw.transport_from || raw.transport_to
+        ? { from: raw.transport_from, to: raw.transport_to }
         : null,
     receipts: receipts.reverse(),
     raw,
@@ -316,23 +314,21 @@ routes.put('/students/:id', requirePermission('fees.edit'), async (c) => {
       );
     }
   }
-  let route: { id: number; branch_id: number; source: string; destination: string } | null = null;
-  if (input.transport_route_id) {
-    route = await db
-      .prepare('SELECT id, branch_id, source, destination FROM transport_routes WHERE id = ?')
-      .bind(input.transport_route_id)
-      .first<{ id: number; branch_id: number; source: string; destination: string }>();
-    if (!route || route.branch_id !== current.student.branch_id)
-      throw new AppError(400, 'Choose a transport route of this student’s school.', {
-        transport_route_id: 'Not found',
-      });
-  } else if ((input.items.find((i) => i.type === 'transport')?.amount ?? 0) > 0) {
+  // Transport is an ordinary fee (0 a month until set). Where the student travels from and to
+  // is needed once there is a transport fee, and is dropped when the fee is 0.
+  const transportFee = input.items.find((i) => i.type === 'transport')?.amount ?? 0;
+  if (transportFee > 0 && (!input.transport_from || !input.transport_to)) {
     throw new AppError(
       400,
-      'Choose the transport route for the transport fee, or set the transport fee to 0.',
-      { transport_route_id: 'Choose a route' },
+      'Enter where the student travels from and to for the transport fee, or set the transport fee to 0.',
+      {
+        ...(input.transport_from ? {} : { transport_from: 'Enter the start' }),
+        ...(input.transport_to ? {} : { transport_to: 'Enter the end' }),
+      },
     );
   }
+  const transportFrom = transportFee > 0 ? input.transport_from : '';
+  const transportTo = transportFee > 0 ? input.transport_to : '';
   const plan: FeePlan = { items: withDiscounts(input.items), months: input.months };
   const totals = planTotals(plan);
   const hasDiscount = plan.items.some((i) => i.discount > 0);
@@ -346,7 +342,7 @@ routes.put('/students/:id', requirePermission('fees.edit'), async (c) => {
     db
       .prepare(
         `UPDATE student_fees SET months = ?, items = ?, one_time_gross = ?, one_time_net = ?, monthly_gross = ?, monthly_net = ?,
-                discount_reason = ?, transport_route_id = ?, transport_from = ?, transport_to = ?, updated_at = ?
+                discount_reason = ?, transport_route_id = NULL, transport_from = ?, transport_to = ?, updated_at = ?
           WHERE enrolment_id = ?`,
       )
       .bind(
@@ -357,9 +353,8 @@ routes.put('/students/:id', requirePermission('fees.edit'), async (c) => {
         totals.monthly_gross,
         totals.monthly_net,
         hasDiscount ? input.discount_reason : '',
-        route?.id ?? null,
-        route?.source ?? '',
-        route?.destination ?? '',
+        transportFrom,
+        transportTo,
         new Date().toISOString(),
         id,
       ),
@@ -444,10 +439,32 @@ routes.post('/receipts', requirePermission('fees.collect'), async (c) => {
     );
   const fees = await loadStudentFees(c, input.enrolment_id);
   const { student, position } = fees;
+  // The same form sent again (a lost answer, a second tap) gets the first receipt back.
+  if (input.request_id) {
+    const again = await db
+      .prepare('SELECT id FROM receipts WHERE request_id = ? AND enrolment_id = ?')
+      .bind(input.request_id, student.enrolment_id)
+      .first<{ id: number }>();
+    if (again) return c.json({ ok: true, id: again.id });
+  }
   if (student.status === 'left')
     throw new AppError(
       400,
       'This student has left the school and owes nothing further, so no fee can be collected.',
+    );
+  // A receipt dated before the session began makes no sense. An accountant may date a receipt up
+  // to a week back (a day entered late); older ones are for admin and management. The date also
+  // decides how late a fee was paid, so it must not be a way to make the late fee disappear.
+  const sessionStart = `${student.start_year}-${String(student.start_month).padStart(2, '0')}-01`;
+  if (input.date < sessionStart)
+    throw new AppError(400, 'The receipt date is before the session began.', {
+      date: 'Before the session',
+    });
+  if (!can(user.role, 'fees.cancel') && input.date < addDays(today, -7))
+    throw new AppError(
+      400,
+      'You can date a receipt up to 7 days back. Ask the admin or management to enter an older one.',
+      { date: 'Too long ago' },
     );
   if (input.counter_discount_type === 'percent' && input.counter_discount_value > 100) {
     throw new AppError(400, 'The discount cannot be more than 100%.', {
@@ -499,7 +516,26 @@ routes.post('/receipts', requirePermission('fees.collect'), async (c) => {
   }
 
   // The late fee: taken in full or in part, or waived (admin and management).
-  const owed = fees.late_fee.outstanding;
+  // What is owed is worked out as of the receipt's date, with this payment counted: a receipt
+  // dated in the past stops the late fee at that date, so it must not collect more than that.
+  const asOfReceipt = lateFee(
+    fees.plan,
+    student,
+    [
+      // Receipts dated after this one do not count: on this receipt's date they had not happened.
+      ...fees.receipts
+        .filter((r) => !r.cancelled_at && r.date <= input.date)
+        .map((r) => ({ date: r.date, settled: r.amount - r.late_fee + r.counter_discount })),
+      { date: input.date, settled: cleared },
+    ],
+    input.date,
+    {
+      paid: fees.raw.late_fee_paid,
+      waived: fees.raw.late_fee_waived,
+      joinedOn: student.joined_on,
+    },
+  );
+  const owed = asOfReceipt.outstanding;
   if (input.waive_late_fee && !can(user.role, 'fees.waive'))
     throw new AppError(403, 'Only the admin or management can waive a late fee.');
   const waived = input.waive_late_fee ? owed : 0;
@@ -513,6 +549,12 @@ routes.post('/receipts', requirePermission('fees.collect'), async (c) => {
       { late_fee: 'More than owed' },
     );
   }
+  // A discount with no money taken clears dues for nothing, so it is for admin and management.
+  if (feeCash === 0 && lateTaken === 0 && discount > 0 && !can(user.role, 'fees.waive'))
+    throw new AppError(
+      403,
+      'Only the admin or management can give a discount without taking a payment.',
+    );
   const amount = feeCash + lateTaken;
   if (cleared === 0 && lateTaken === 0) {
     throw new AppError(400, 'Enter an amount more than 0.', { settle_amount: 'Enter an amount' });
@@ -525,85 +567,103 @@ routes.post('/receipts', requirePermission('fees.collect'), async (c) => {
     );
   }
   const now = new Date().toISOString();
-  const [inserted] = await db.batch([
-    db
-      .prepare(
-        // The running number and the "not more than pending" check happen inside the insert,
-        // so two people saving at the same moment cannot clash or over-collect.
-        `INSERT INTO receipts (receipt_no, branch_id, seq, enrolment_id, student_id, session_id, date, amount, late_fee, counter_discount,
-                counter_discount_type, counter_discount_value, mode, reference, note, collected_by, collected_by_name, created_at)
-         SELECT b.code || '-' || printf('%05d', n.seq), b.id, n.seq, ?2, ?3, ?4, ?5, ?6, ?18, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15
+  const batched = await db
+    .batch([
+      db
+        .prepare(
+          // The running number and the "not more than pending" check happen inside the insert,
+          // so two people saving at the same moment cannot clash or over-collect.
+          `INSERT INTO receipts (receipt_no, branch_id, seq, enrolment_id, student_id, session_id, date, amount, late_fee, counter_discount,
+                counter_discount_type, counter_discount_value, mode, reference, note, collected_by, collected_by_name, created_at, request_id)
+         SELECT b.code || '-' || printf('%05d', n.seq), b.id, n.seq, ?2, ?3, ?4, ?5, ?6, ?18, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?20
            FROM branches b, (SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM receipts WHERE branch_id = ?1) n
           WHERE b.id = ?1
-            AND (SELECT paid + counter_discount FROM student_fees WHERE enrolment_id = ?2) + ?16 <= ?17`,
-      )
-      .bind(
-        student.branch_id,
-        student.enrolment_id,
-        student.student_id,
-        student.session_id,
-        input.date,
-        amount,
-        discount,
-        discount > 0 ? input.counter_discount_type : 'none',
-        discount > 0 ? input.counter_discount_value : 0,
-        input.mode,
-        input.reference,
-        input.note,
-        user.id,
-        user.name,
-        now,
-        cleared,
-        position.net,
-        lateTaken,
-      ),
-    refreshPaid(db, student.enrolment_id),
-    // A waived late fee is written down with who gave it, in the same step as the receipt
-    // (and only if that receipt was saved).
-    db
-      .prepare(
-        `INSERT INTO late_fee_waivers (enrolment_id, amount, reason, by_name, at)
+            AND (SELECT paid + counter_discount FROM student_fees WHERE enrolment_id = ?2) + ?16 <= ?17
+            AND (SELECT late_fee_paid + late_fee_waived FROM student_fees WHERE enrolment_id = ?2) + ?18 <= ?19`,
+        )
+        .bind(
+          student.branch_id,
+          student.enrolment_id,
+          student.student_id,
+          student.session_id,
+          input.date,
+          amount,
+          discount,
+          discount > 0 ? input.counter_discount_type : 'none',
+          discount > 0 ? input.counter_discount_value : 0,
+          input.mode,
+          input.reference,
+          input.note,
+          user.id,
+          user.name,
+          now,
+          cleared,
+          position.net,
+          lateTaken,
+          asOfReceipt.accrued,
+          input.request_id ?? null,
+        ),
+      refreshPaid(db, student.enrolment_id),
+      // A waived late fee is written down with who gave it, in the same step as the receipt
+      // (and only if that receipt was saved).
+      db
+        .prepare(
+          `INSERT INTO late_fee_waivers (enrolment_id, amount, reason, by_name, at)
          SELECT ?1, ?2, ?3, ?4, ?5
           WHERE ?2 > 0 AND EXISTS (SELECT 1 FROM receipts r WHERE r.enrolment_id = ?1 AND r.created_at = ?5 AND r.collected_by = ?6)`,
-      )
-      .bind(
-        student.enrolment_id,
-        waived,
-        input.note || 'Waived at the counter',
-        user.name,
-        now,
-        user.id,
-      ),
-    db
-      .prepare(
-        `UPDATE student_fees SET late_fee_waived = late_fee_waived + ?2
+        )
+        .bind(
+          student.enrolment_id,
+          waived,
+          input.note || 'Waived at the counter',
+          user.name,
+          now,
+          user.id,
+        ),
+      db
+        .prepare(
+          `UPDATE student_fees SET late_fee_waived = late_fee_waived + ?2
           WHERE enrolment_id = ?1 AND ?2 > 0
             AND EXISTS (SELECT 1 FROM receipts r WHERE r.enrolment_id = ?1 AND r.created_at = ?3 AND r.collected_by = ?4)`,
-      )
-      .bind(student.enrolment_id, waived, now, user.id),
-    db
-      .prepare(
-        `INSERT INTO audit_log (at, user_id, user_name, action, entity, entity_id, branch_id, summary)
+        )
+        .bind(student.enrolment_id, waived, now, user.id),
+      db
+        .prepare(
+          `INSERT INTO audit_log (at, user_id, user_name, action, entity, entity_id, branch_id, summary)
          SELECT ?1, ?2, ?3, 'create', 'receipt', r.id, r.branch_id,
                 'Receipt ' || r.receipt_no || ': ' || ?4 || ' from ' || ?5
            FROM receipts r WHERE r.enrolment_id = ?6 AND r.created_at = ?1 AND r.collected_by = ?2`,
-      )
-      .bind(
-        now,
-        user.id,
-        user.name,
-        `${formatINR(amount)}${lateTaken ? ` (late fee ${formatINR(lateTaken)})` : ''}${discount ? ` + ${formatINR(discount)} discount` : ''}${waived ? `, late fee ${formatINR(waived)} waived` : ''}`,
-        student.name,
-        student.enrolment_id,
-      ),
-  ]);
-  if (!inserted!.meta.changes) {
+        )
+        .bind(
+          now,
+          user.id,
+          user.name,
+          `${formatINR(amount)}${lateTaken ? ` (late fee ${formatINR(lateTaken)})` : ''}${discount ? ` + ${formatINR(discount)} discount` : ''}${waived ? `, late fee ${formatINR(waived)} waived` : ''}`,
+          student.name,
+          student.enrolment_id,
+        ),
+    ])
+    .catch((e: unknown) => {
+      if (/UNIQUE constraint failed: receipts\.request_id/i.test(String(e))) return null;
+      throw e;
+    });
+  const inserted = batched?.[0];
+  if (!inserted) {
+    // Two copies of the same form arrived at once and the other one won: return its receipt.
+    const first = await db
+      .prepare('SELECT id FROM receipts WHERE request_id = ?')
+      .bind(input.request_id ?? '')
+      .first<{ id: number }>();
+    if (first) return c.json({ ok: true, id: first.id });
+    throw new AppError(409, 'This receipt was just saved from another screen. Reload the page.');
+  }
+  if (!inserted.meta.changes) {
     throw new AppError(
       409,
       'This student’s balance changed just now, maybe from another phone. Reload the page and check before collecting again.',
     );
   }
-  return c.json({ ok: true, id: inserted!.meta.last_row_id });
+  return c.json({ ok: true, id: inserted.meta.last_row_id });
 });
 
 async function loadReceipt(c: Ctx, id: number) {
@@ -711,84 +771,6 @@ routes.post('/students/:id/late-fee-waiver', requirePermission('fees.waive'), as
   ]);
   return c.json({ ok: true });
 });
-
-// ── Transport routes ────────────────────────────────────────────────────────
-
-routes.get('/transport-routes', requirePermission('fees.view'), async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT t.id, t.branch_id, t.source, t.destination, t.monthly_fee, t.active
-       FROM transport_routes t WHERE 1 ${scopeSql(c.get('user'), 't.branch_id')}
-      ORDER BY t.branch_id, t.source, t.destination`,
-  ).all<TransportRoute>();
-  return c.json<TransportRoute[]>(results);
-});
-
-async function saveRoute(c: Ctx, id: number | null) {
-  const db = c.env.DB;
-  const input = parse(transportRouteInput, await c.req.json());
-  assertBranch(c.get('user'), input.branch_id);
-  try {
-    if (id === null) {
-      await db.batch([
-        db
-          .prepare(
-            'INSERT INTO transport_routes (branch_id, source, destination, monthly_fee, active, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-          )
-          .bind(
-            input.branch_id,
-            input.source,
-            input.destination,
-            input.monthly_fee,
-            input.active ? 1 : 0,
-            new Date().toISOString(),
-          ),
-        audit(c, {
-          action: 'create',
-          entity: 'transport_route',
-          entity_id: 'last',
-          branch_id: input.branch_id,
-          summary: `Added transport route ${input.source} to ${input.destination} (${formatINR(input.monthly_fee)} a month)`,
-        }),
-      ]);
-    } else {
-      const [res] = await db.batch([
-        db
-          .prepare(
-            'UPDATE transport_routes SET source = ?, destination = ?, monthly_fee = ?, active = ? WHERE id = ? AND branch_id = ?',
-          )
-          .bind(
-            input.source,
-            input.destination,
-            input.monthly_fee,
-            input.active ? 1 : 0,
-            id,
-            input.branch_id,
-          ),
-        audit(c, {
-          action: 'update',
-          entity: 'transport_route',
-          entity_id: id,
-          branch_id: input.branch_id,
-          summary: `Changed transport route ${input.source} to ${input.destination}: ${formatINR(input.monthly_fee)} a month. Students already on it keep their fee until it is changed on their fees.`,
-        }),
-      ]);
-      if (!res!.meta.changes) throw notFound('Transport route');
-    }
-  } catch (e) {
-    if (e instanceof AppError) throw e;
-    if (String(e).includes('UNIQUE'))
-      throw new AppError(409, 'This school already has a route with the same start and end.', {
-        destination: 'Already used',
-      });
-    throw e;
-  }
-  return c.json({ ok: true });
-}
-
-routes.post('/transport-routes', requirePermission('fees.rates.edit'), (c) => saveRoute(c, null));
-routes.put('/transport-routes/:id', requirePermission('fees.rates.edit'), (c) =>
-  saveRoute(c, intParam(c.req.param('id'), 'Transport route')),
-);
 
 // ── Dashboard ───────────────────────────────────────────────────────────────
 
@@ -947,8 +929,8 @@ routes.get('/dashboard', requirePermission('fees.view'), async (c) => {
 
 /** Sets up fees from the rate chart for students of a session who have none (e.g. after a restore). */
 routes.post('/sync', requirePermission('fees.edit'), async (c) => {
-  const body = (await c.req.json()) as { session_id?: number };
-  const sessionId = Number(body.session_id) || 0;
+  const body = parse(ratesStartInput, await c.req.json());
+  const sessionId = body.session_id;
   const session = await c.env.DB.prepare('SELECT id FROM academic_sessions WHERE id = ?')
     .bind(sessionId)
     .first();
@@ -956,6 +938,8 @@ routes.post('/sync', requirePermission('fees.edit'), async (c) => {
   await c.env.DB.batch(afterEnrolments(c.env.DB, sessionId));
   return c.json({ ok: true });
 });
+
+routes.route('/reminders', reminders);
 
 // ── Reports ─────────────────────────────────────────────────────────────────
 

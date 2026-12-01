@@ -46,7 +46,12 @@ export function BootProvider({ data, children }: { data: Bootstrap; children: Re
   const [sessionId, setSessionId] = useState<number | null>(null);
 
   useEffect(() => {
-    setSignedOutHandler(() => void client.invalidateQueries({ queryKey: ['bootstrap'] }));
+    // Session ended (401): forget everything the last person loaded, so the next sign-in on this
+    // screen cannot see their lists, then ask who is signed in.
+    setSignedOutHandler(() => {
+      client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'bootstrap' });
+      void client.invalidateQueries({ queryKey: ['bootstrap'] });
+    });
   }, [client]);
 
   const value = useMemo<Boot>(() => {

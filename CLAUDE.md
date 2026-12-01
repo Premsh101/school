@@ -16,10 +16,13 @@ It grows module by module:
 | --- | --- | --- |
 | 0 | Core: sign-in, roles, branches, sessions, classes, students, staff, settings, audit log | built (v1 backup import and photos pending, see docs/decisions.md) |
 | 1 | Fees: rate chart, per-fee discounts, collection, receipts, dashboard, reports | built (v1 backup import pending, see docs/modules/fees.md) |
-| 2 | Attendance: students (daily) and staff | later |
-| 3 | Lectures: subjects, timetable, lecture log, syllabus progress | later |
-| 4 | Leave: staff leave types, quotas, apply and approve; student leave notes | later |
-| 5+ | Ideas only: exams and results, parent portal, SMS/WhatsApp alerts | not planned |
+| 2a | Staff: attendance, holidays, leave, salary and payslips (module `hr`, see docs/modules/hr.md) | built |
+| 2b | Student attendance (module `attendance`, see docs/modules/attendance.md) | built |
+| 3a | Timetable and arrangements (module `timetable`, see docs/modules/timetable.md) | built |
+| 3c | Exams and marks: papers, marks entry, results, report card (module `marks`, see docs/modules/marks.md) | built |
+| 3b | Lectures: lecture log, syllabus progress | later |
+| 4 | Student leave notes (staff leave is built in 2a) | later |
+| 5+ | Ideas only: parent portal, automatic SMS/WhatsApp sending (paid) | not planned |
 
 Build **only the phase you are asked for**. Design phase 0 so later modules plug
 in without rewriting it.
@@ -151,7 +154,9 @@ Every module exports a manifest so the shell can show it without hard-coding:
   - **Admin**: everything, all schools; the only role that creates logins, edits branches,
     sessions, settings and the fee rate chart, sees the activity log and takes backups.
   - **Management**: the daily work of all schools: students, import, promotion, staff,
-    sections, fees (collect, edit student fees, cancel receipts).
+    sections, fees (collect, edit student fees, cancel receipts), staff attendance and leave,
+    student attendance, timetable, exams and marks.
+    Salaries are for the admin only.
   - **Accountant**: fees in their assigned school(s); can look students up but not edit them.
   - Later phases (attendance, lectures, leave) may add teacher and staff roles; roles are
     checked in code, so adding one needs no table rebuild.
@@ -242,11 +247,14 @@ differ from Kamalganj; a new branch starts with a copy.
   that month's fee is unpaid, up to the day it is paid (no cap). Taken on the receipt next to the
   fees; admin and management can waive it, all or part, with a reason. Months before the student
   joined carry none. See `docs/modules/fees.md`.
-- **Previous dues** (Old students) are a one-time charge cleared first. **Transport**: the admin
-  sets up routes (start, end, monthly fee) per school; choosing one adds its fee to every month.
+- **Previous dues** (Old students) are a one-time charge cleared first. **Transport** is a fee like the
+  others (0 a month by default, set per student, with where they travel from and to); no rate card.
 - **Discount while paying** can be an overall discount on the total pending fees, or a discount
   on the payment itself.
 - **Cancel registration** (with reason): the student is marked as left with the reason on record.
+- **Fee reminders** (owner's request, 2026-11-30): WhatsApp click-to-chat from the office phone (free)
+  2 days before the 20th, on the 20th and 2 days after, plus one-tap calls with a log of what the
+  parent said. No paid sending or recorded calls. See `docs/modules/fees.md`.
 
 ### Screens
 

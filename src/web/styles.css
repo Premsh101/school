@@ -1878,3 +1878,385 @@ th.num .th-sort {
   color: var(--overdue);
   font-weight: 700;
 }
+
+/* Staff attendance: day picker and one row per person with P / A / H. */
+.day-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.day-pick .flip {
+  display: inline-flex;
+  transform: scaleX(-1);
+}
+.att-row .seg button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+}
+.sheet-body h3 {
+  margin-top: 6px;
+}
+.att-row .title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+  .att-row .avatar {
+    display: none;
+  }
+}
+
+/* Timetable: the grid like the paper sheet, and the per-class list. */
+.tt-grid th,
+.tt-grid td {
+  padding: 4px;
+  text-align: center;
+  vertical-align: middle;
+  border-right: 1px solid var(--line);
+}
+.tt-grid th small {
+  display: block;
+  font-weight: 500;
+}
+.tt-grid tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.tt-cell {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  min-width: 78px;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  text-align: center;
+  align-content: center;
+}
+button.tt-cell:not(:disabled) {
+  cursor: pointer;
+}
+button.tt-cell:not(:disabled):hover,
+button.tt-cell:focus-visible {
+  background: var(--surface-2);
+}
+.tt-cell span {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+.tt-break th,
+.list .item.tt-break {
+  text-align: center;
+  justify-content: center;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  color: var(--muted);
+  background: var(--surface-2);
+  cursor: default;
+}
+.tt-period {
+  display: grid;
+  flex: none;
+  width: 52px;
+  text-align: center;
+}
+.tt-period small {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+.arr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.arr-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 10px;
+  align-items: center;
+}
+.arr-what {
+  display: grid;
+}
+.print-only {
+  display: none;
+}
+@media print {
+  .print-only {
+    display: block;
+  }
+  .tt-grid tbody th {
+    position: static;
+  }
+}
+
+/* Student attendance: one big tappable row per student, coloured by status. */
+.att-students {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.att-student {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--paid);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.att-student .roll {
+  flex: none;
+  width: 28px;
+  color: var(--muted);
+  font-weight: 700;
+  text-align: center;
+}
+.att-student .grow {
+  display: grid;
+  min-width: 0;
+}
+.att-student small {
+  color: var(--muted);
+}
+.att-student .state {
+  flex: none;
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: var(--paid);
+}
+.att-student.absent {
+  border-left-color: var(--overdue);
+  background: var(--overdue-soft, rgb(194 52 52 / 8%));
+}
+.att-student.absent .state {
+  color: var(--overdue);
+}
+.att-student.late,
+.att-student.half,
+.att-student.leave {
+  border-left-color: var(--muted);
+  background: var(--surface-2);
+}
+.att-student.late .state,
+.att-student.half .state,
+.att-student.leave .state {
+  color: var(--ink-2);
+}
+.att-save {
+  position: sticky;
+  bottom: 88px;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+@media (min-width: 900px) {
+  .att-save {
+    bottom: 12px;
+  }
+}
+
+/* Review fixes: the arrangement rows stack on narrow phones; day buttons wrap instead of hiding. */
+@media (max-width: 420px) {
+  .arr-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+.card > .seg {
+  flex-wrap: wrap;
+}
+@media print {
+  .table-wrap {
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+  .page-head .sub {
+    display: none;
+  }
+  .tt-grid {
+    font-size: 7pt;
+  }
+  .tt-cell {
+    min-width: 0;
+    min-height: 0;
+    padding: 1px 2px;
+    font-size: 7pt;
+  }
+  .tt-cell span {
+    font-size: 6pt;
+  }
+  .tt-grid th,
+  .tt-grid td {
+    padding: 1px;
+  }
+}
+
+/* Exams and marks */
+.paper-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 76px 44px;
+  gap: 8px;
+  align-items: end;
+}
+.paper-row .btn {
+  min-height: 44px;
+}
+.marks-entry {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.marks-entry li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 76px 48px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.marks-entry .roll {
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+}
+.marks-entry .grow {
+  display: grid;
+  min-width: 0;
+}
+.marks-entry .grow strong,
+.marks-entry .grow small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.marks-entry small {
+  color: var(--muted);
+}
+.marks-entry input {
+  min-height: 44px;
+  width: 100%;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1rem;
+}
+.marks-entry input[aria-invalid='true'] {
+  border-color: var(--overdue);
+  color: var(--overdue);
+}
+.marks-entry .btn {
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.marks-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.marks-table th small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.marks-table td.low {
+  color: var(--overdue);
+  font-weight: 700;
+}
+.report-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+}
+.card-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+}
+.card-signs {
+  display: none;
+}
+@media print {
+  .report-card {
+    border: 0;
+    padding: 0;
+    max-width: none;
+  }
+  .card-signs {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 48px;
+  }
+  .card-signs span {
+    border-top: 1px solid #000;
+    padding-top: 4px;
+    min-width: 28%;
+    text-align: center;
+  }
+  .marks-table td.low {
+    color: #000;
+    text-decoration: underline;
+  }
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.card-head img {
+  border-radius: 50%;
+  flex: none;
+}
+.card-head div {
+  display: grid;
+  min-width: 0;
+}
+.card-head span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.marks-table th,
+.marks-table td {
+  padding: 8px 10px;
+}
+.report-card .marks-table {
+  width: 100%;
+}
+.report-card .marks-table th,
+.report-card .marks-table td {
+  padding: 8px 6px;
+}

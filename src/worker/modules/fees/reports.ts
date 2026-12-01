@@ -145,9 +145,39 @@ export async function runReport(
         col('reason', 'Reason'),
       ];
       sql = `SELECT r.date, r.receipt_no, s.name, ${CLASS_LABEL} AS class, r.amount, r.mode, r.collected_by_name AS collected_by,
-                    substr(r.cancelled_at, 1, 10) AS cancelled_on, r.cancelled_by_name AS cancelled_by, r.cancel_reason AS reason
+                    date(r.cancelled_at, '+330 minutes') AS cancelled_on, r.cancelled_by_name AS cancelled_by, r.cancel_reason AS reason
              ${receiptJoins} ${receiptWhere} AND r.cancelled_at IS NOT NULL ORDER BY r.date, r.id`;
       args = receiptArgs;
+      break;
+    case 'reminders':
+      subtitle = `${from} to ${to}`;
+      columns = [
+        col('date', 'Date', 'date'),
+        col('name', 'Student'),
+        col('father_name', 'Father'),
+        col('class', 'Class'),
+        col('phone', 'Phone'),
+        col('channel', 'How'),
+        col('stage', 'Round'),
+        col('outcome', 'Parent said'),
+        col('promised_date', 'Will pay on', 'date'),
+        col('note', 'Note'),
+        col('amount', 'Due then', 'money'),
+        col('by_name', 'By'),
+      ];
+      sql = `SELECT date(fr.created_at, '+330 minutes') AS date, s.name, s.father_name, ${CLASS_LABEL} AS class, s.phone,
+                    CASE fr.channel WHEN 'call' THEN 'Call' ELSE 'WhatsApp' END AS channel,
+                    CASE fr.stage WHEN 'before' THEN '2 days before' WHEN 'due' THEN 'Last day' ELSE 'Overdue' END || ' · ' || fr.month AS stage,
+                    CASE fr.outcome WHEN 'will_pay' THEN 'Will pay' WHEN 'no_answer' THEN 'No answer' WHEN 'busy' THEN 'Busy, call later'
+                      WHEN 'wrong_number' THEN 'Wrong number' WHEN 'other' THEN 'Other' ELSE '' END AS outcome,
+                    fr.promised_date, fr.note, fr.amount, fr.by_name
+               FROM fee_reminders fr JOIN enrolments e ON e.id = fr.enrolment_id JOIN students s ON s.id = e.student_id
+               JOIN classes cl ON cl.id = e.class_id JOIN sections sec ON sec.id = e.section_id
+              WHERE fr.session_id = ?1 AND (?2 IS NULL OR fr.branch_id = ?2)
+                AND date(fr.created_at, '+330 minutes') BETWEEN ?3 AND ?4 AND (?5 IS NULL OR e.class_id = ?5)
+                ${scopeSql(user, 'fr.branch_id')}
+              ORDER BY fr.id`;
+      args = [sessionId, branchId, from, to, classId];
       break;
     case 'pending': {
       const wholeYear = q.basis === 'year';
@@ -244,8 +274,8 @@ export async function runReport(
       ];
       sql = `SELECT s.name, ${CLASS_LABEL} AS class, CASE j.value->>'type' ${labels} END AS fee_type,
                     CASE j.value->>'discount_type' WHEN 'percent' THEN (j.value->>'discount_value') || '%' ELSE '₹' || (j.value->>'discount_value') END
-                      || CASE WHEN j.value->>'type' = 'monthly' THEN ' every month' ELSE '' END AS given_as,
-                    (j.value->>'discount') * CASE WHEN j.value->>'type' = 'monthly' THEN f.months ELSE 1 END AS discount,
+                      || CASE WHEN j.value->>'type' IN ('monthly', 'transport') THEN ' every month' ELSE '' END AS given_as,
+                    (j.value->>'discount') * CASE WHEN j.value->>'type' IN ('monthly', 'transport') THEN f.months ELSE 1 END AS discount,
                     f.discount_reason AS reason, cl.sort_order AS o1, sec.name AS o2, s.name AS o3
                ${STUDENT_JOINS} JOIN json_each(f.items) j ${studentWhere} AND j.value->>'discount' > 0${
                  hasRange

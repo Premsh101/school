@@ -28,7 +28,10 @@ export function Button({
   small?: boolean;
   busy?: boolean;
 }) {
-  const cls = ['btn', variant, block && 'block', small && 'small'].filter(Boolean).join(' ');
+  // A class passed in (for example "right no-print") is kept beside the button's own.
+  const cls = ['btn', variant, block && 'block', small && 'small', rest.className]
+    .filter(Boolean)
+    .join(' ');
   return (
     <button type="button" {...rest} className={cls} disabled={rest.disabled || busy}>
       {busy ? t('Please wait…') : children}
@@ -173,7 +176,7 @@ export function PageHead({
   return (
     <div className="page-head">
       {back && (
-        <Link to={back} className="back" aria-label={t('Back')}>
+        <Link to={back} className="back no-print" aria-label={t('Back')}>
           <Icon name="back" />
         </Link>
       )}

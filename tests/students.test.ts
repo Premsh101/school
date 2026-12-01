@@ -164,8 +164,13 @@ describe('import validation (pure)', () => {
     class: '5',
     section: '',
     roll_no: '',
-    admission_type: '',
+    admission_type: 'new',
     ...over,
+  });
+  it('does not guess New or Old, because it decides the fees', () => {
+    const { ready, errors } = validateImportRows([row({ admission_type: '' })], ctx);
+    expect(ready).toHaveLength(0);
+    expect(errors[0]!.message).toMatch(/New or old is empty/);
   });
   it('accepts a good row and fills defaults', () => {
     const { ready, errors } = validateImportRows(
@@ -219,6 +224,7 @@ describe('import', () => {
       roll_no: '1',
       dob: '01/05/2017',
       gender: 'M',
+      admission_type: 'new',
     },
     {
       line: 3,
@@ -228,7 +234,7 @@ describe('import', () => {
       roll_no: '2',
       admission_type: 'old',
     },
-    { line: 4, admission_no: '', name: 'Imp Three', class: 'KG 1' },
+    { line: 4, admission_no: '', name: 'Imp Three', class: 'KG 1', admission_type: 'new' },
   ];
   it('previews without saving', async () => {
     const res = await owner.post('/students/import', { branch_id: 1, session_id: 1, rows });
@@ -271,7 +277,7 @@ describe('import across chunks', () => {
       branch_id: 1,
       session_id: 1,
       auto_after: 5000,
-      rows: [{ line: 2, name: 'Chunk Kid', class: '1' }],
+      rows: [{ line: 2, name: 'Chunk Kid', class: '1', admission_type: 'new' }],
     });
     expect(res.data.imported).toBe(1);
     const list = (await owner.get('/students?session_id=1&q=Chunk')).data.rows;

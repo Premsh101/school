@@ -15,14 +15,26 @@ import { studentRoutes } from './core/students-routes';
 import { userRoutes } from './core/users-routes';
 import type { AppEnv } from './env';
 import { modules, registerModules } from './modules';
+import { attendanceModule } from './modules/attendance';
 import { feesModule } from './modules/fees';
+import { hrModule } from './modules/hr';
+import { marksModule } from './modules/marks';
+import { timetableModule } from './modules/timetable';
 
-registerModules([feesModule]);
+registerModules([feesModule, hrModule, timetableModule, attendanceModule, marksModule]);
 
 const api = new Hono<AppEnv>();
 
 // Browsers send Origin on form posts; this blocks requests made from other websites.
 api.use(csrf());
+
+// Answers hold school and money data: never keep them in a shared cache or the browser's.
+api.use('*', async (c, next) => {
+  await next();
+  c.header('Cache-Control', 'no-store');
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('Referrer-Policy', 'same-origin');
+});
 
 // Open routes: bootstrap, one-time setup, sign-in, restore into an empty database.
 api.route('/', authRoutes);
@@ -60,6 +72,9 @@ for (const mod of modules) {
 }
 api.route('/', secured);
 
+// Anything under /api that no route answered is a plain 404 in JSON. Without this it fell
+// through to the web page below and an unknown address came back as HTML with status 200.
+api.all('*', (c) => c.json({ error: 'This page does not exist on the server.' }, 404));
 api.notFound((c) => c.json({ error: 'This page does not exist on the server.' }, 404));
 api.onError((err, c) => {
   if (err instanceof AppError)

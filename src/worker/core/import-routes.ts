@@ -123,8 +123,11 @@ export function validateImportRows(
         problems.push(`${label} "${value}" can only have digits`);
     }
 
+    // New or Old decides which fees the student is charged (an old student pays no admission
+    // fee), so a blank cell is not guessed.
     const type = row.admission_type.toLowerCase();
-    if (type && type !== 'new' && type !== 'old')
+    if (!type) problems.push('New or old is empty. Write New or Old, because it decides the fees');
+    else if (type !== 'new' && type !== 'old')
       problems.push(`New or old must say New or Old, not "${row.admission_type}"`);
 
     if (problems.length) {

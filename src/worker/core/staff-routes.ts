@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { can } from '../../shared/permissions';
 import { staffInput } from '../../shared/schemas';
 import type { StaffRow } from '../../shared/types';
 import type { AppEnv } from '../env';
@@ -20,7 +21,11 @@ staffRoutes.get('/staff', requirePermission('staff.view'), async (c) => {
   )
     .bind(branchId)
     .all<StaffRow>();
-  return c.json(results);
+  // Which login a person uses is for whoever manages logins; others see only that one is linked.
+  const showLogins = can(user.role, 'users.manage');
+  return c.json(
+    results.map((r) => (showLogins ? r : { ...r, username: r.username ? '•••' : null })),
+  );
 });
 
 const linkError = (e: unknown) => {

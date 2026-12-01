@@ -29,6 +29,147 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-12-01 — Fee reminders on WhatsApp and by phone
+
+Owner's request: WhatsApp reminders 2 days before, on the day and 2 days after the fee date, and
+recorded calls, "free or very minimal". The owner did not answer which date or which way, so:
+
+- **Due date = the 20th**, the day the late fee starts from; rounds on the 18th, 20th and 22nd.
+  Each round's list stays open until the next one, so a missed day is not lost.
+- **Click-to-chat (`wa.me`) from the office phone**, free and with no secret to store. The paid
+  WhatsApp Business API would send by itself, but costs per message and needs a stored token; it
+  can be added later behind `wrangler secret` if the owner wants it.
+- **No automatic recorded calls**: every provider charges per minute. A one-tap call with a
+  log of what the parent said covers the follow-up for free.
+- Messages are Hindi first, then English, built in one pure function with tests.
+- Teacher names and the timetable photo are still not loaded: parts of the handwriting are
+  unclear, so they are entered in Staff and Timetable rather than guessed.
+
+## 2026-11-30 — Exams and marks (module `marks`)
+
+Owner's request: "students marks". The owner has not yet said how the school grades, so:
+
+- **Subjects are per class per exam**, with full and pass marks, not a fixed school-wide list;
+  a new exam offers the class's last set. Marks may be whole or half (stored as a number, not
+  money).
+- **Pass = every subject at or above its pass marks**; absent fails that subject and counts 0.
+  Grades follow the common nine-point bands (A1 91+ ... D 33+, E below). Rank is within the
+  class-section among those who passed. All of it is one pure module, so the school's own
+  rule (for example grace marks, or pass on the total) is a small change.
+- **Results are worked out when read**, never stored, so a corrected mark changes total, grade
+  and rank everywhere at once. A class's sheet is 5 queries in one batch.
+- Results have their own page with Excel and print rather than the general Reports page,
+  because they need an exam to be chosen first.
+
+## 2026-11-30 — Review of the staff, timetable and attendance modules
+
+Two independent reviews (server, screens) found real bugs; all fixed, the server ones with tests.
+
+- Server: an advance could be taken back twice by two payslips saved together; a person made
+  inactive lost their last month's pay row; a holiday added after leave, or a leave type
+  switched between paid and unpaid, changed past pay (the paid flag is now kept on each leave
+  request); arrangements stayed after the timetable changed; days before the joining date were
+  paid; weekday exceptions were left behind when the every-day entry changed; a period with
+  classes could be turned into a break.
+- Screens: the school picker now follows the top bar; the advance to take back follows what is
+  owed; a clash warning is cleared when the choice changes; the timetable prints whole;
+  `Button` keeps a class passed to it; an emptied date box is ignored; a reason field replaces
+  the browser prompt when cancelling an advance.
+- The local browser-check script now builds the app first; before that it could run against an
+  old build.
+
+## 2026-11-30 — Student attendance (module `attendance`)
+
+- **Exceptions only.** One `att_days` row per class per day says the class was marked; `att_marks`
+  holds only students who were not simply present. About 1,000 students × 250 days would be 250,000
+  rows a year if every student had a row; this way it is a few thousand, well inside the free
+  plan's daily read and write limits. Percentages count marked days minus exception rows.
+- Days off come from the staff module's `dayOffName`, so one holiday list serves both.
+- Tap-to-cycle (Present → Absent → Late → Half day → Leave) instead of five buttons a row, which
+  do not fit 360 px; Absent is one tap because it is the usual change.
+
+## 2026-11-30 — Timetable and arrangements (module `timetable`)
+
+**Owner's request** ("next module"). Defaults are in `docs/modules/timetable.md`.
+
+- **Weekday 0 = every day**, with per-weekday overrides resolved in one pure function
+  (`resolveDay`). The owner's printed timetable has no weekdays, so the common case is one entry per
+  cell; a different Saturday costs only the cells that differ.
+- **Clashes are a warning, not a rule**, because the printed sheet shows one teacher with two
+  classes in a period (combined classes).
+- **Who is away comes from the staff module** through two functions exported by its service
+  (`staffAwayOn`, `dayOffName`); the timetable never reads or writes its tables directly. `tt_away`
+  holds teachers added by hand, so arrangements can be made before attendance is marked.
+- The arrangement route recomputes the day on the server and refuses a substitute who is no longer
+  free, so two people arranging at once cannot give one teacher two classes in a period.
+- Subjects in cells are text, not ids of the core `subjects` table (which only feeds suggestions):
+  the sheet uses combined names such as "Hin/Sans".
+
+## 2026-11-30 — Staff attendance, leave and salary (module `hr`)
+
+**Owner's request** ("start building", order: staff salary and leave, then timetable and
+arrangements, then student marks and attendance, then WhatsApp fee reminders, then calls). The
+six planning questions were not answered, so the defaults in `docs/modules/hr.md` were chosen.
+
+- **One module, not three.** The brief had staff attendance in phase 2 and leave in phase 4; salary
+  needs both, so they ship together as `hr`. Student attendance will be its own module.
+- **Half-day units** (2 = a day) for leave and unpaid days keep everything an integer.
+- **Leave writes attendance rows** on approval, so the register, salary and (later) timetable
+  arrangements read one table. Unpaid days are derived from that table at pay time
+  (`unpaidUnitsSql`, checked against the pure `unpaidUnits()` in a test) and frozen on the payslip.
+- **A paid month is closed for that person** rather than re-opening payslips automatically.
+- **No teacher role yet**: the office enters everything. A teacher role can be added when student
+  attendance and marks need it (roles are checked in code).
+- Report definitions can now carry their own permission (salary reports are admin only) and a
+  Month filter.
+- The staff names read from the owner's register photos were **not** loaded into the database: the
+  handwriting is uncertain. The list is given to the owner to confirm; staff are added under Staff.
+
+## 2026-11-29 — Transport without a rate card; audit fixes
+
+Three independent reviews (sign-in and access, money and data logic, the web app) were read and
+every finding checked in code before it was fixed. **Fixed:**
+
+- _Restore takeover:_ with no logins, anyone could call restore and load their own admin. A restore
+  now remembers the admin who started it (`restore_token_owner`, in the existing settings key
+  family that backups and restores already skip) and can be resumed only with that login, with
+  a try limit. Database error text is no longer returned by the restore.
+- _Sign-in lockout:_ the 5-per-username rule let anyone lock the admin out. Now 5 per (username, place),
+  20 per username overall, 30 per place. Unknown usernames are hashed too, so the reply time
+  does not reveal which usernames exist.
+- _Counter:_ a discount with no payment (my new feature) cleared dues for nothing and needed
+  no permission; it now needs `fees.waive`. A receipt can be dated 7 days back by an accountant, not
+  before the session. The late fee on a receipt is capped by what was owed on its date (a receipt dated
+  in April for an overdue student collected ₹4,650 of late fee that was never owed), and checked inside
+  the insert so two receipts at once cannot both take it.
+- _Double receipts:_ a form now carries a one-time id (migration 0008), so a repeated save returns the
+  first receipt.
+- _Class change:_ changing a class, school or new/old left the old class's fees in place; the fees
+  are now set up again (module hook `onEnrolmentPlaceChange`) or the change is refused once money has moved.
+- Discounts report ignored transport for all months but one; "Cancelled on" used the UTC date; a blank
+  New/Old in an import silently charged new-admission fees; roll-number and admission-number races
+  were server errors; fee sync crashed on a bad body; a last-admin check; staff pages showed the
+  username of a linked login to everyone; unknown /api addresses returned the web page with status 200.
+- _Web:_ CSV files could run formulas in Excel (text cells starting `= + - @` are now written as text);
+  no security headers (CSP, frame-ancestors, nosniff in `public/_headers`; `no-store` on every
+  API answer); lists from another school or the previous person could show for a moment after a school
+  switch or a 401 (the cache is emptied).
+  **Not changed, for the owner to decide:**
+- The first logins `admin@sps.com` / `admin@123` and `manager@sps.com` / `manager@123` are in the repository
+  (owner's choice). Until each is used once, anyone who knows the address and the password can set a new
+  one and take the login. Sign in to both and set your own passwords, or switch the manager login off.
+- Accountants can edit a student's fees and give discounts while collecting (documented earlier, logged in the
+  activity log). Taking `fees.edit` away from them, or capping counter discounts, is a policy choice.
+- Passwords use PBKDF2 with 20,000 rounds (the free plan's 10 ms CPU limit); a backup file contains the
+  password hashes and should be kept private.
+
+**Owner's request:** no rate card for transport; it is a fee like the others, 0 a month by default
+and changed per student. Source and destination stay, as two text boxes on the student's fees.
+The route list (API, page, menu entry) was removed; the table `transport_routes` and the column
+`student_fees.transport_route_id` stay in the schema, unused, because migration 0007 may already
+have run and a migration must not be edited (they are still in the backup list so a backup
+stays complete).
+
 ## 2026-11-27 — Late fee, transport, previous dues, cancelled registrations, report periods
 
 **Owner's requests** (answers to the questions asked first): cancel the _student's registration_;

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../app/api';
 import { useBoot } from '../app/boot';
 import { t } from '../app/i18n';
-import { Button, ErrorNote, PageHead } from '../components/ui';
+import { Button, ErrorNote, PageHead, TextField } from '../components/ui';
 
 export function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -122,8 +122,17 @@ export function BackupPage() {
 const RESTORE_CHUNK = 400;
 
 /** Loads a backup file into a new installation (the server refuses once students exist). */
-export function RestorePanel({ onDone }: { onDone: () => void }) {
+export function RestorePanel({
+  onDone,
+  askAdmin = false,
+}: {
+  onDone: () => void;
+  /** An unfinished restore can be picked up again only with the login of the admin who started it. */
+  askAdmin?: boolean;
+}) {
   const [file, setFile] = useState<File | null>(null);
+  const [adminName, setAdminName] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [progress, setProgress] = useState('');
   const [error, setError] = useState<unknown>(null);
 
@@ -150,6 +159,7 @@ export function RestorePanel({ onDone }: { onDone: () => void }) {
       }
       const { token, tables } = await api.post<{ token: string; tables: string[] }>(
         '/restore/begin',
+        askAdmin ? { username: adminName, password: adminPassword } : {},
       );
       for (const table of tables) {
         const rows = backup.tables[table] ?? [];
@@ -189,6 +199,24 @@ export function RestorePanel({ onDone }: { onDone: () => void }) {
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
       </div>
+      {askAdmin && (
+        <>
+          <TextField
+            label={t('Admin username')}
+            hint={t('The admin login that started the restore')}
+            value={adminName}
+            onChange={setAdminName}
+            autoComplete="username"
+          />
+          <TextField
+            label={t('Admin password')}
+            type="password"
+            value={adminPassword}
+            onChange={setAdminPassword}
+            autoComplete="current-password"
+          />
+        </>
+      )}
       <ErrorNote error={error} />
       {progress && (
         <p className="muted small" role="status">
@@ -198,7 +226,7 @@ export function RestorePanel({ onDone }: { onDone: () => void }) {
       <Button
         variant="primary"
         block
-        disabled={!file}
+        disabled={!file || (askAdmin && (!adminName || !adminPassword))}
         busy={!!progress}
         onClick={() => void restore()}
       >
@@ -219,10 +247,10 @@ export function UnfinishedRestorePage() {
         <h1 className="stamp-title">{t('Finish restoring the backup')}</h1>
         <p>
           {t(
-            'A restore was started but did not finish, so there are no logins yet. Choose the same backup file again to finish it.',
+            'A restore was started but did not finish, so there are no logins yet. Enter the username and password of the admin who started it, and choose the same backup file again to finish it.',
           )}
         </p>
-        <RestorePanel onDone={() => window.location.assign('/')} />
+        <RestorePanel askAdmin onDone={() => window.location.assign('/')} />
       </div>
     </div>
   );

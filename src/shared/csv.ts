@@ -40,7 +40,11 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
     .map((r) =>
       r
         .map((c) => {
-          const s = c == null ? '' : String(c);
+          let s = c == null ? '' : String(c);
+          // A text cell that starts with = + - @ (or a tab or return) would run as a formula when
+          // the file is opened in Excel. A leading apostrophe makes Excel treat it as plain text.
+          // Real numbers (type number) are left alone, so negative amounts stay numbers.
+          if (typeof c === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
           return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
         })
         .join(','),

@@ -65,10 +65,11 @@ All of these live in one pure module, `src/shared/fees.ts`, with unit tests in
 - **Previous dues:** a one-time charge for what a student still owes from earlier years,
   entered when adding an Old student (or later under Edit fees). It is cleared before all
   other charges and can be discounted like any fee.
-- **Transport:** routes (start, end, monthly fee) are set up once by the admin under More →
-  Transport routes, per school. Choosing a route on a student's fees adds its fee to every
-  month (months and discount work as for the tuition). A month counts as paid only when the
-  tuition and the transport are both paid. The student keeps a copy of start and end.
+- **Transport** is a fee like the others: 0 a month until someone sets it on the student's
+  fees (Edit fees, or when adding the student), together with where the student travels from
+  and to (both are needed once the fee is more than 0). Months and discount work as for the
+  tuition. A month counts as paid only when the tuition and the transport are both paid.
+  There is no route list or rate card.
 - **Due as of today** = net one-time charges + net monthly fee × months started so far
   (the current month counts, never more than the student's months).
 - **Pending for the year** = net fee − paid − counter discounts.
@@ -76,7 +77,13 @@ All of these live in one pure module, `src/shared/fees.ts`, with unit tests in
 - **Oldest first:** payments clear registration, admission, board, annual, practical,
   TBDB, then April, May, … Each month shows as Paid, Part paid, Due, Upcoming or Waived
   (months beyond the student's months, or with a 100% discount).
-- A payment cannot be more than pending. The receipt date cannot be in the future.
+- A payment cannot be more than pending. The receipt date cannot be in the future or before the
+  session began; an accountant may date it up to 7 days back, admin and management further (the
+  date decides how late a fee was paid). Saving the same form twice (a lost answer, a second
+  tap) gives back the first receipt: each form sends a one-time `request_id`.
+- A **discount with no money taken** is for admin and management only.
+- The late fee that can be taken on a receipt is what was owed on the receipt's date with that
+  payment counted, so a receipt dated in the past cannot collect more than was owed then.
   UPI, bank and cheque payments need a reference number.
 - **Receipt number** = branch code + running number per branch (`KMG-00163`). A cancelled
   receipt keeps its number; numbers are never reused.
@@ -126,7 +133,6 @@ All of these live in one pure module, `src/shared/fees.ts`, with unit tests in
   it, the student list to students who joined in it, class strength adds a Joined column, and the
   leavers list to those who left in it.
 - **Fee rate chart.**
-- **Transport routes** (More → Transport routes).
 
 ## Data
 
@@ -138,10 +144,10 @@ All of these live in one pure module, `src/shared/fees.ts`, with unit tests in
 - `receipts`: never deleted; `cancelled_at`, `cancelled_by_name`, `cancel_reason`;
   `late_fee` is the part of `amount` that is a late fee.
 - `student_fees` also has `late_fee_paid`, `late_fee_waived` (running totals) and
-  `transport_route_id`, `transport_from`, `transport_to`. `items` now always lists nine
+  `transport_from`, `transport_to` (`transport_route_id` and the table `transport_routes`
+  were an earlier design and are no longer used). `items` now always lists nine
   charges: `previous_dues` first, the six from the chart, `monthly`, `transport`.
 - `late_fee_waivers`: every waiver with amount, reason, who and when.
-- `transport_routes`: per school, start, end, monthly fee, open or closed.
 
 The lists, dashboard and reports work the position out in SQL (`positionSql` in
 `service.ts`) with the same rules as `feePosition()`; an API test checks they agree.
@@ -155,8 +161,7 @@ The lists, dashboard and reports work the position out in SQL (`positionSql` in
 | `PUT /students/:enrolmentId`, `POST /sync`                                                              | `fees.edit`       |
 | `POST /receipts/:id/cancel`                                                                             | `fees.cancel`     |
 | `POST /students/:enrolmentId/late-fee-waiver`                                                           | `fees.waive`      |
-| `GET /transport-routes`                                                                                 | `fees.view`       |
-| `POST /transport-routes`, `PUT /transport-routes/:id`, `PUT /rates`, `POST /rates/start`                | `fees.rates.edit` |
+| `PUT /rates`, `POST /rates/start`                                                                       | `fees.rates.edit` |
 
 ## Decisions made for the owner (change if wrong)
 
@@ -169,3 +174,26 @@ The lists, dashboard and reports work the position out in SQL (`positionSql` in
 - Not built: import of the v1 fees backup (`reference/school-fees-v1/` is not in the
   repository), SMS. Dashboard and reports other than the pending lists do not add late fees
   to "overdue"; a receipt's late fee is part of the cash collected.
+
+## Fee reminders (owner's request, 2026-11-30)
+
+Menu → Fee reminders (admin, management and accountants), with a home page tile showing how many
+parents are still to be reminded.
+
+- **Rounds.** The fee is due by the 20th (the late fee starts after it). Reminders go out
+  **2 days before** (18th–19th), on the **last day** (20th–21st) and **2 days after** as
+  "overdue" (22nd to month end). From the 1st to the 17th the previous month's overdue round
+  carries on, for students who still owe a past month. Rules in `src/shared/reminders.ts`.
+- **Who.** Students studying whose fee due so far is not paid (in the overdue round from the 1st to
+  the 17th: only those owing a past month). Those not yet reminded in the round come first.
+- **WhatsApp, free.** The WhatsApp button opens WhatsApp on the office phone with the message
+  ready (Hindi, then English: student, class, amount, due date, late fee so far, school). The office
+  presses send. It is noted as sent when the button is tapped. Numbers are read as Indian mobiles
+  (spaces, +91, 0 are fine); the second phone is used when the first is not a mobile.
+  Fully automatic sending needs the paid WhatsApp Business API (about ₹0.12 a message through
+  Meta) and a stored token, so it is left out under the free-plan rule.
+- **Calls.** Call opens the phone's dialler and a form for what the parent said: Will pay (with
+  the date), No answer, Busy, Wrong number, Other, and a note. Automatic recorded voice calls need
+  a paid calling service (roughly ₹0.15–5 a minute), so they are left out too.
+- **Report:** Reports → Fees → Fee reminders given (date, student, how, round, what the parent
+  said, who reminded). Table `fee_reminders`, migration `0013_fee_reminders.sql`; in the backup.

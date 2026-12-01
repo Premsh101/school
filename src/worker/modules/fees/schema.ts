@@ -31,8 +31,9 @@ export const ratesInput = z.object({
 export const ratesStartInput = z.object({ session_id: id });
 
 export const studentFeesInput = z.object({
-  /** The transport route (source to destination) the student uses, or null for none. */
-  transport_route_id: id.nullable().default(null),
+  /** Where the student travels from and to; needed when there is a transport fee. */
+  transport_from: z.string().trim().max(60).default(''),
+  transport_to: z.string().trim().max(60).default(''),
   months: z.number().int().min(0, 'Months must be 0 to 12').max(12, 'Months must be 0 to 12'),
   discount_reason: z.string().trim().max(100).default(''),
   items: z
@@ -66,6 +67,8 @@ export const receiptInput = z.object({
   mode: z.enum(PAYMENT_MODES),
   reference: z.string().trim().max(60).default(''),
   note: z.string().trim().max(200).default(''),
+  /** Sent once per form; a repeat of the same id returns the receipt already saved. */
+  request_id: z.string().trim().min(8).max(64).optional(),
 });
 
 export const cancelInput = z.object({
@@ -76,12 +79,4 @@ export const lateFeeWaiverInput = z.object({
   /** Leave out to waive everything that is owed. */
   amount: rupees.min(1, 'Enter an amount more than 0').optional(),
   reason: z.string().trim().min(3, 'Write why the late fee is waived').max(200),
-});
-
-export const transportRouteInput = z.object({
-  branch_id: id,
-  source: z.string().trim().min(1, 'Enter where the route starts').max(60),
-  destination: z.string().trim().min(1, 'Enter where the route ends').max(60),
-  monthly_fee: rupees,
-  active: z.boolean().default(true),
 });

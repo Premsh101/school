@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toCsv } from '../../shared/csv';
+import { STUDENT_STATUS_LABELS, type StudentStatus } from '../../shared/attendance';
 import { formatDate, periodDates, type PeriodKey } from '../../shared/dates';
 import { MODE_LABELS, PAYMENT_MODES } from '../../shared/fees';
 import { formatINR } from '../../shared/format';
@@ -26,6 +27,7 @@ import {
   TextField,
 } from '../components/ui';
 import { webModules } from '../modules';
+import { monthOptions } from '../modules/hr/shared';
 import { downloadFile } from './Backup';
 
 interface Group {
@@ -56,7 +58,8 @@ function useGroups(): Group[] {
       title: t(m.reports.title),
       icon: m.reports.icon,
       endpoint: m.reports.endpoint,
-      list: m.reports.list,
+      // Some reports need more than the group's permission (salary reports, for example).
+      list: m.reports.list.filter((r) => !r.permission || boot.can(r.permission)),
     });
   }
   return groups;
@@ -135,6 +138,14 @@ const show = (column: ReportColumn, value: string | number | null): string => {
     return t(MODE_LABELS[value as keyof typeof MODE_LABELS] ?? String(value));
   if (column.key === 'type') return value === 'new' ? t('New') : t('Old');
   if (column.key === 'status') return value === 'left' ? t('Left') : t('Studying');
+  if (column.key === 'att_status')
+    return t(STUDENT_STATUS_LABELS[value as StudentStatus] ?? String(value));
+  if (column.key === 'leave_status')
+    return t(
+      { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' }[
+        String(value)
+      ] ?? String(value),
+    );
   if (column.key === 'gender')
     return value === 'male' ? t('Male') : value === 'female' ? t('Female') : '';
   return String(value);
@@ -153,6 +164,7 @@ function ReportView({ group, report }: { group: Group; report: ReportDef }) {
     from: '',
     to: '',
     mode: '',
+    month: boot.today.slice(0, 7),
     basis: 'today',
     min: '',
     status: 'studying',
@@ -180,6 +192,7 @@ function ReportView({ group, report }: { group: Group; report: ReportDef }) {
     section_id: has('section') ? f.section_id : '',
     from: has('dates') ? f.from : '',
     to: has('dates') ? f.to : '',
+    month: has('month') ? f.month : '',
     mode: has('mode') ? f.mode : '',
     basis: has('basis') ? f.basis : '',
     min: has('min') ? f.min : '',
@@ -262,6 +275,14 @@ function ReportView({ group, report }: { group: Group; report: ReportDef }) {
             setAsked(build());
           }}
         >
+          {has('month') && (
+            <SelectField
+              label={t('Month')}
+              value={f.month}
+              onChange={set('month')}
+              options={monthOptions(boot.today)}
+            />
+          )}
           {has('dates') && (
             <div className="field period-field">
               <span className="label">{t('Period')}</span>
@@ -280,7 +301,9 @@ function ReportView({ group, report }: { group: Group; report: ReportDef }) {
               {!dated && (
                 <span className="hint">
                   {t(
-                    'Choose a period to also see what was collected or changed in it. Leave it empty to see everything.',
+                    group.id === 'fees'
+                      ? 'Choose a period to also see what was collected or changed in it. Leave it empty to see everything.'
+                      : 'Choose a period to see only that period. Leave it empty to see everything.',
                   )}
                 </span>
               )}
@@ -293,7 +316,7 @@ function ReportView({ group, report }: { group: Group; report: ReportDef }) {
               type="date"
               value={f.from}
               onChange={set('from')}
-              max={boot.today}
+              max={group.id === 'fees' || group.id === 'core' ? boot.today : undefined}
             />
           )}
           {has('dates') && (
@@ -303,7 +326,7 @@ function ReportView({ group, report }: { group: Group; report: ReportDef }) {
               type="date"
               value={f.to}
               onChange={set('to')}
-              max={boot.today}
+              max={group.id === 'fees' || group.id === 'core' ? boot.today : undefined}
             />
           )}
           {has('basis') && (
