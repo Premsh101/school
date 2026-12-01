@@ -21,6 +21,8 @@ const CORE_TABLES = [
   'students',
   'enrolments',
   'staff',
+  'class_teachers',
+  'teacher_subjects',
   'settings',
   'audit_log',
 ];
@@ -123,7 +125,7 @@ restoreRoutes.post('/restore/begin', async (c) => {
     }
   } else {
     const user = await currentUser(c);
-    if (!user || user.must_change_password || !can(user.role, 'backup.manage')) {
+    if (!user || user.must_change_password || !can(user.roles, 'backup.manage')) {
       throw new AppError(403, 'Only the admin can restore a backup. Sign in as the admin first.');
     }
     if ((students!.results[0] as { n: number }).n > 0) {

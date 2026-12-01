@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   resolveDay,
   teachersOf,
@@ -45,9 +45,12 @@ export function TimetablePage() {
   const boot = useBoot();
   const { branchId, field } = useSchool();
   const [weekday, setWeekday] = useState('0');
-  const [view, setView] = useState<'class' | 'teacher'>('class');
+  // "My timetable" from a teacher's My class page opens their own week (?teacher=ID).
+  const [params] = useSearchParams();
+  const fromLink = params.get('teacher') ?? '';
+  const [view, setView] = useState<'class' | 'teacher'>(fromLink ? 'teacher' : 'class');
   const [sectionId, setSectionId] = useState('');
-  const [teacherId, setTeacherId] = useState('');
+  const [teacherId, setTeacherId] = useState(fromLink);
   const [editing, setEditing] = useState<Cell | null>(null);
   const canEdit = boot.can('timetable.edit');
   const grid = useQuery({

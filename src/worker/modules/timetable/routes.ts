@@ -16,11 +16,14 @@ import {
   type Period,
   type Teacher,
   type TimetableGrid,
+  type MyDayPeriod,
+  type MyTimetableDay,
 } from '../../../shared/timetable';
 import { audit } from '../../core/audit';
 import { assertBranch, assertCan, branchScope, requirePermission, scopeSql } from '../../core/auth';
 import { AppError, intParam, notFound, parse } from '../../core/errors';
 import type { AppEnv, Ctx } from '../../env';
+import { staffOfUser } from '../../core/teachers';
 import { dayOffName, staffAwayOn } from '../hr/service';
 
 export const routes = new Hono<AppEnv>();
@@ -534,6 +537,100 @@ async function arrangementDay(c: Ctx, branchId: number, date: string): Promise<A
       .map((t) => ({ id: t.id, name: t.name })),
   };
 }
+
+/** The signed-in teacher's day: their periods, extra classes to cover, and theirs given away. */
+routes.get('/mine', requirePermission('timetable.view'), async (c) => {
+  const db = c.env.DB;
+  const q = c.req.query();
+  const date = q.date && isValidDate(q.date) ? q.date : todayIST();
+  const staff = await staffOfUser(db, c.get('user').id);
+  if (!staff) return c.json<MyTimetableDay>({ date, day_off: null, away: false, periods: [] });
+  const branchId = staff.branch_id;
+  const dayOff = await dayOffName(db, branchId, date);
+  if (dayOff) return c.json<MyTimetableDay>({ date, day_off: dayOff, away: false, periods: [] });
+  const session = await db
+    .prepare(
+      `SELECT id FROM academic_sessions WHERE ?1 >= printf('%04d-%02d-01', start_year, start_month)
+        ORDER BY start_year DESC LIMIT 1`,
+    )
+    .bind(date)
+    .first<{ id: number }>();
+  const [periods, entries, sections, marked, byHand, arranged] = await Promise.all([
+    loadPeriods(db, branchId),
+    loadEntries(db, branchId, session?.id ?? 0),
+    loadSections(db, branchId),
+    staffAwayOn(db, branchId, date),
+    db
+      .prepare('SELECT 1 FROM tt_away WHERE branch_id = ? AND date = ? AND staff_id = ?')
+      .bind(branchId, date, staff.id)
+      .first(),
+    db
+      .prepare(
+        `SELECT a.period_id, a.section_id, a.subject, a.absent_staff_id, a.substitute_staff_id,
+                sa.name AS absent_name, ss.name AS substitute_name
+           FROM tt_arrangements a JOIN staff sa ON sa.id = a.absent_staff_id
+           LEFT JOIN staff ss ON ss.id = a.substitute_staff_id
+          WHERE a.branch_id = ?1 AND a.date = ?2 AND (a.absent_staff_id = ?3 OR a.substitute_staff_id = ?3)`,
+      )
+      .bind(branchId, date, staff.id)
+      .all<{
+        period_id: number;
+        section_id: number;
+        subject: string;
+        absent_staff_id: number;
+        substitute_staff_id: number | null;
+        absent_name: string;
+        substitute_name: string | null;
+      }>(),
+  ]);
+  const away = !!byHand || marked.some((m) => m.staff_id === staff.id);
+  const periodOf = new Map(periods.map((p) => [p.id, p]));
+  const labelOf = new Map(sections.map((s) => [s.section_id, s.label]));
+  const out: MyDayPeriod[] = [];
+  const row = (
+    periodId: number,
+    sectionId: number,
+    subject: string,
+    kind: MyDayPeriod['kind'],
+    other: string | null,
+  ) => {
+    const p = periodOf.get(periodId);
+    if (!p) return;
+    out.push({
+      period_id: periodId,
+      period: p.label,
+      starts: p.starts,
+      ends: p.ends,
+      class: labelOf.get(sectionId) ?? '',
+      subject,
+      kind,
+      other,
+    });
+  };
+  for (const e of resolveDay(entries, weekdayOf(date))) {
+    if (!teachersOf(e).includes(staff.id)) continue;
+    const given = arranged.results.find(
+      (a) =>
+        a.absent_staff_id === staff.id &&
+        a.period_id === e.period_id &&
+        a.section_id === e.section_id,
+    );
+    row(
+      e.period_id,
+      e.section_id,
+      e.subject,
+      away ? 'given' : 'own',
+      given?.substitute_name ?? null,
+    );
+  }
+  for (const a of arranged.results)
+    if (a.substitute_staff_id === staff.id)
+      row(a.period_id, a.section_id, a.subject, 'extra', a.absent_name);
+  out.sort(
+    (a, b) => (periodOf.get(a.period_id)?.sort ?? 0) - (periodOf.get(b.period_id)?.sort ?? 0),
+  );
+  return c.json<MyTimetableDay>({ date, day_off: null, away, periods: out });
+});
 
 routes.get('/arrangements', requirePermission('timetable.arrange'), async (c) => {
   const q = c.req.query();

@@ -3,15 +3,23 @@ import { isValidDate, todayIST } from '../../../shared/dates';
 import { formatINR } from '../../../shared/format';
 import { MODE_LABELS } from '../../../shared/fees';
 import {
+  datesBetween,
   daysInMonth,
+  istTime,
   isSunday,
   isValidMonth,
   leaveUnits,
   salaryFor,
   unitsAsDays,
   unitsBeforeJoining,
+  monthEnd,
+  monthStart,
   workingDays,
   type AttendanceDay,
+  type AttendanceStatus,
+  type MyAttendance,
+  type MyDay,
+  type MySlipRow,
   type Holiday,
   type LeaveBalance,
   type LeaveRequest,
@@ -24,6 +32,8 @@ import { audit } from '../../core/audit';
 import { assertBranch, branchScope, requirePermission, scopeSql } from '../../core/auth';
 import { AppError, intParam, notFound, parse } from '../../core/errors';
 import type { AppEnv, Ctx } from '../../env';
+import { staffOfUser } from '../../core/teachers';
+import type { z } from 'zod';
 import { runHrReport } from './reports';
 import {
   advanceInput,
@@ -42,6 +52,7 @@ import {
   holidaysOf,
   loadStaff,
   monthRange,
+  dayOffName,
   sessionOf,
   SLIP_COLUMNS,
   unpaidUnitsSql,
@@ -70,9 +81,10 @@ routes.get('/attendance', requirePermission('hr.attendance'), async (c) => {
     db.prepare('SELECT name FROM holidays WHERE branch_id = ? AND date = ?').bind(branchId, date),
     db
       .prepare(
-        `SELECT s.id AS staff_id, s.name, s.designation, a.status, lt.name AS leave
+        `SELECT s.id AS staff_id, s.name, s.designation, a.status, lt.name AS leave, ci.in_at, ci.out_at
            FROM staff s
            LEFT JOIN staff_attendance a ON a.staff_id = s.id AND a.date = ?2
+           LEFT JOIN staff_checkins ci ON ci.staff_id = s.id AND ci.date = ?2
            LEFT JOIN leave_requests lr ON lr.id = a.leave_request_id
            LEFT JOIN leave_types lt ON lt.id = lr.leave_type_id
           WHERE s.branch_id = ?1 AND (s.active = 1 OR a.id IS NOT NULL)
@@ -382,10 +394,13 @@ function approveStatements(
   ];
 }
 
-routes.post('/leave/requests', requirePermission('hr.leave'), async (c) => {
+routes.post('/leave/requests', requirePermission('hr.leave'), async (c) =>
+  addLeave(c, parse(leaveRequestInput, await c.req.json())),
+);
+
+async function addLeave(c: Ctx, input: z.output<typeof leaveRequestInput>) {
   const db = c.env.DB;
   const user = c.get('user');
-  const input = parse(leaveRequestInput, await c.req.json());
   const staff = await loadStaff(c, input.staff_id);
   if (input.from_date > input.to_date)
     throw new AppError(400, 'The "from" date is after the "to" date. Swap them.', {
@@ -489,6 +504,104 @@ routes.post('/leave/requests', requirePermission('hr.leave'), async (c) => {
       approveStatements(c, { id, staff_id: staff.id, half_day: input.half_day ? 1 : 0 }, days, ''),
     );
   return c.json({ ok: true, id });
+}
+
+// ── My leave (a teacher's own) ──────────────────────────────────────────────
+
+async function myStaff(c: Ctx) {
+  const staff = await staffOfUser(c.env.DB, c.get('user').id);
+  if (!staff)
+    throw new AppError(
+      403,
+      'Your login is not linked to a staff member. Ask the admin to link it under Logins.',
+    );
+  return staff;
+}
+
+/** The person's own leave: types, balance for the session, and every request. */
+routes.get('/leave/mine', requirePermission('hr.leave.own'), async (c) => {
+  const db = c.env.DB;
+  const staff = await myStaff(c);
+  const sessionId = Number(c.req.query('session_id')) || 0;
+  const [types, requests, used] = await db.batch([
+    db.prepare(
+      'SELECT id, code, name, yearly_days, paid, active FROM leave_types WHERE active = 1 ORDER BY id',
+    ),
+    db
+      .prepare(
+        `${REQUEST_SELECT} WHERE r.staff_id = ? ORDER BY r.from_date DESC, r.id DESC LIMIT 100`,
+      )
+      .bind(staff.id),
+    db
+      .prepare(
+        `SELECT leave_type_id, SUM(CASE WHEN status = 'approved' THEN units ELSE 0 END) AS n,
+                SUM(CASE WHEN status = 'pending' THEN units ELSE 0 END) AS waiting
+           FROM leave_requests
+          WHERE staff_id = ? AND session_id = ? AND status IN ('approved', 'pending') GROUP BY leave_type_id`,
+      )
+      .bind(staff.id, sessionId),
+  ]);
+  const usedMap = new Map(
+    (used!.results as { leave_type_id: number; n: number; waiting: number }[]).map((r) => [
+      r.leave_type_id,
+      r,
+    ]),
+  );
+  const typeRows = types!.results as LeaveType[];
+  return c.json({
+    staff,
+    types: typeRows,
+    requests: requests!.results as LeaveRequest[],
+    balance: typeRows.map((t) => ({
+      leave_type_id: t.id,
+      code: t.code,
+      quota_units: t.yearly_days * 2,
+      used_units: usedMap.get(t.id)?.n ?? 0,
+      // Asked for and not answered yet: already counted against what is left.
+      waiting_units: usedMap.get(t.id)?.waiting ?? 0,
+    })),
+  });
+});
+
+/** Asks for leave. It waits for the office (management or the admin) to approve it. */
+routes.post('/leave/mine', requirePermission('hr.leave.own'), async (c) => {
+  const staff = await myStaff(c);
+  const body = (await c.req.json()) as Record<string, unknown>;
+  return addLeave(c, parse(leaveRequestInput, { ...body, staff_id: staff.id, approve: false }));
+});
+
+/** Takes back one's own request while it is still waiting. */
+routes.post('/leave/mine/:id/cancel', requirePermission('hr.leave.own'), async (c) => {
+  const db = c.env.DB;
+  const staff = await myStaff(c);
+  const request = await loadRequest(c, intParam(c.req.param('id'), 'Leave request'));
+  if (request.staff_id !== staff.id) throw notFound('Leave request');
+  if (request.status !== 'pending')
+    throw new AppError(
+      409,
+      `This leave is already ${request.status}. Ask the office to cancel approved leave.`,
+    );
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE leave_requests SET status = 'cancelled', decided_by_name = ?, decided_at = ?, decision_note = ?
+          WHERE id = ? AND status = 'pending'`,
+      )
+      .bind(
+        c.get('user').name,
+        new Date().toISOString(),
+        'Taken back by the staff member',
+        request.id,
+      ),
+    audit(c, {
+      action: 'cancel',
+      entity: 'leave_request',
+      entity_id: request.id,
+      branch_id: request.branch_id,
+      summary: `${staff.name} took back their leave request, ${request.from_date} to ${request.to_date}`,
+    }),
+  ]);
+  return c.json({ ok: true });
 });
 
 async function loadRequest(c: Ctx, id: number): Promise<LeaveRequest> {
@@ -844,6 +957,180 @@ async function loadSlip(c: Ctx, id: number): Promise<SalarySlip> {
   assertBranch(c.get('user'), row.branch_id);
   return row;
 }
+
+// ── Me: check in and out, my attendance, holidays and payslips ──────────────
+
+async function meStaff(c: Ctx) {
+  const staff = await c.env.DB.prepare(
+    'SELECT id, name, branch_id, joining_date FROM staff WHERE user_id = ? AND active = 1',
+  )
+    .bind(c.get('user').id)
+    .first<{ id: number; name: string; branch_id: number; joining_date: string | null }>();
+  if (!staff)
+    throw new AppError(
+      403,
+      'Your login is not linked to a staff member. Ask the admin to link it under Logins.',
+    );
+  return staff;
+}
+
+/** Today, the month day by day (with check-in times) and the session's holidays. */
+routes.get('/me', requirePermission('hr.me'), async (c) => {
+  const db = c.env.DB;
+  const staff = await meStaff(c);
+  const today = todayIST();
+  const month = isValidMonth(c.req.query('month') ?? '')
+    ? c.req.query('month')!
+    : today.slice(0, 7);
+  const from = monthStart(month);
+  const to = monthEnd(month) < today ? monthEnd(month) : today;
+  // Holidays of the current session (April to March by default).
+  const session = await db
+    .prepare('SELECT start_year, start_month FROM academic_sessions WHERE is_current = 1')
+    .first<{ start_year: number; start_month: number }>();
+  const sy = session?.start_year ?? Number(today.slice(0, 4));
+  const sm = session?.start_month ?? 1;
+  const sessionFrom = `${sy}-${String(sm).padStart(2, '0')}-01`;
+  const sessionTo = `${sm === 1 ? sy : sy + 1}-${String(sm === 1 ? 12 : sm - 1).padStart(2, '0')}-31`;
+  const [marks, checkins, holidays] = await db.batch([
+    db
+      .prepare(
+        `SELECT a.date, a.status, lt.name AS leave FROM staff_attendance a
+           LEFT JOIN leave_requests lr ON lr.id = a.leave_request_id LEFT JOIN leave_types lt ON lt.id = lr.leave_type_id
+          WHERE a.staff_id = ? AND a.date BETWEEN ? AND ?`,
+      )
+      .bind(staff.id, from, today),
+    db
+      .prepare(
+        'SELECT date, in_at, out_at FROM staff_checkins WHERE staff_id = ? AND date BETWEEN ? AND ?',
+      )
+      .bind(staff.id, from, today),
+    db
+      .prepare(
+        'SELECT date, name FROM holidays WHERE branch_id = ? AND date BETWEEN ? AND ? ORDER BY date',
+      )
+      .bind(staff.branch_id, sessionFrom, sessionTo),
+  ]);
+  const markOf = new Map(
+    (marks!.results as { date: string; status: AttendanceStatus; leave: string | null }[]).map(
+      (m) => [m.date, m],
+    ),
+  );
+  const inOf = new Map(
+    (checkins!.results as { date: string; in_at: string; out_at: string | null }[]).map((m) => [
+      m.date,
+      m,
+    ]),
+  );
+  const holidayOf = new Map(
+    (holidays!.results as { date: string; name: string }[]).map((h) => [h.date, h.name]),
+  );
+  const dayOf = (date: string): MyDay => ({
+    date,
+    day_off: holidayOf.get(date) ?? (isSunday(date) ? 'Sunday' : null),
+    status: markOf.get(date)?.status ?? null,
+    leave: markOf.get(date)?.leave ?? null,
+    in_at: inOf.get(date)?.in_at ?? null,
+    out_at: inOf.get(date)?.out_at ?? null,
+  });
+  return c.json<MyAttendance>({
+    staff,
+    today: dayOf(today),
+    month,
+    days: from <= to ? datesBetween(from, to).reverse().map(dayOf) : [],
+    holidays: holidays!.results as MyAttendance['holidays'],
+  });
+});
+
+/** Checks in for today. Also marks the day present if nobody has marked it yet. */
+routes.post('/me/check-in', requirePermission('hr.me'), async (c) => {
+  const db = c.env.DB;
+  const staff = await meStaff(c);
+  const today = todayIST();
+  const off = await dayOffName(db, staff.branch_id, today);
+  if (off) throw new AppError(400, `Today is a day off (${off}), so there is no need to check in.`);
+  const [mark, already] = await db.batch([
+    db
+      .prepare('SELECT status FROM staff_attendance WHERE staff_id = ? AND date = ?')
+      .bind(staff.id, today),
+    db
+      .prepare('SELECT in_at FROM staff_checkins WHERE staff_id = ? AND date = ?')
+      .bind(staff.id, today),
+  ]);
+  const before = already!.results[0] as { in_at: string } | undefined;
+  if (before) throw new AppError(409, `You already checked in today at ${istTime(before.in_at)}.`);
+  const marked = (mark!.results[0] as { status: string } | undefined)?.status;
+  if (marked === 'leave')
+    throw new AppError(
+      400,
+      'You are on leave today. Ask the office if you have come in after all.',
+    );
+  if (marked === 'absent')
+    throw new AppError(
+      409,
+      'The office has marked you absent today. Ask them to change it, then check in.',
+    );
+  const now = new Date().toISOString();
+  await db.batch([
+    db
+      .prepare(
+        'INSERT INTO staff_checkins (staff_id, date, in_at) VALUES (?, ?, ?) ON CONFLICT (staff_id, date) DO NOTHING',
+      )
+      .bind(staff.id, today, now),
+    // Present, unless the office or a leave already marked the day.
+    db
+      .prepare(
+        `INSERT INTO staff_attendance (staff_id, date, status, marked_by_name, updated_at)
+         VALUES (?, ?, 'present', ?, ?) ON CONFLICT (staff_id, date) DO NOTHING`,
+      )
+      .bind(staff.id, today, `${staff.name} (checked in)`, now),
+  ]);
+  return c.json({ ok: true, in_at: now });
+});
+
+/** Checks out for today, after checking in. */
+routes.post('/me/check-out', requirePermission('hr.me'), async (c) => {
+  const db = c.env.DB;
+  const staff = await meStaff(c);
+  const today = todayIST();
+  const row = await db
+    .prepare('SELECT in_at, out_at FROM staff_checkins WHERE staff_id = ? AND date = ?')
+    .bind(staff.id, today)
+    .first<{ in_at: string; out_at: string | null }>();
+  if (!row) throw new AppError(400, 'Check in first. You have not checked in today.');
+  if (row.out_at)
+    throw new AppError(409, `You already checked out today at ${istTime(row.out_at)}.`);
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      'UPDATE staff_checkins SET out_at = ? WHERE staff_id = ? AND date = ? AND out_at IS NULL',
+    )
+    .bind(now, staff.id, today)
+    .run();
+  return c.json({ ok: true, out_at: now });
+});
+
+/** One's own payslips (cancelled ones too, marked). */
+routes.get('/me/payslips', requirePermission('hr.me'), async (c) => {
+  const staff = await meStaff(c);
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, month, net, paid_date, cancelled_at FROM salary_slips WHERE staff_id = ? ORDER BY month DESC, id DESC LIMIT 60',
+  )
+    .bind(staff.id)
+    .all<MySlipRow>();
+  return c.json(results);
+});
+
+routes.get('/me/payslips/:id', requirePermission('hr.me'), async (c) => {
+  const staff = await meStaff(c);
+  const slip = await c.env.DB.prepare(
+    `SELECT ${SLIP_COLUMNS} FROM salary_slips p JOIN staff s ON s.id = p.staff_id WHERE p.id = ? AND p.staff_id = ?`,
+  )
+    .bind(intParam(c.req.param('id'), 'Payslip'), staff.id)
+    .first<SalarySlip>();
+  if (!slip) throw notFound('Payslip');
+  return c.json(slip);
+});
 
 routes.get('/salary/slips/:id', requirePermission('hr.salary'), async (c) =>
   c.json(await loadSlip(c, intParam(c.req.param('id'), 'Payslip'))),

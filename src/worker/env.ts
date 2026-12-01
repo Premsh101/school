@@ -6,6 +6,8 @@ export interface AuthUser {
   username: string;
   name: string;
   role: Role;
+  /** The main role and any extra roles (a teacher who also works the fee counter). */
+  roles: Role[];
   /** Branches assigned to the user (accountants). Admin and management may use every branch. */
   assigned_branch_ids: number[];
   /** The school chosen at sign-in; null = all schools. */

@@ -11,7 +11,7 @@ import {
 } from '../src/shared/dates';
 import { admissionTotal, DEFAULT_RATE_CHART, groupRates, type FeeRate } from '../src/shared/fees';
 import { formatINR } from '../src/shared/format';
-import { can, isRole, ROLES, seesAllBranches } from '../src/shared/permissions';
+import { can, isRole, rolesOf, ROLES, seesAllBranches } from '../src/shared/permissions';
 
 describe('dates', () => {
   it('uses India time for today', () => {
@@ -56,10 +56,17 @@ describe('money format', () => {
 });
 
 describe('permissions', () => {
-  it('has three roles, each with its own powers', () => {
-    expect(ROLES).toEqual(['admin', 'management', 'accountant']);
-    expect(isRole('teacher')).toBe(false);
-    expect(can('teacher' as never, 'students.view')).toBe(false);
+  it('has four roles, each with its own powers', () => {
+    expect(ROLES).toEqual(['admin', 'management', 'accountant', 'teacher']);
+    expect(isRole('teacher')).toBe(true);
+    expect(isRole('principal')).toBe(false);
+    expect(can('teacher', 'students.view')).toBe(false);
+    expect(can('teacher', 'teaching.mine')).toBe(true);
+    // A teacher who also works the fee counter has both roles' powers.
+    expect(can(['teacher', 'accountant'], 'students.view')).toBe(true);
+    expect(can(['teacher', 'accountant'], 'users.manage')).toBe(false);
+    expect(rolesOf('teacher', 'accountant')).toEqual(['teacher', 'accountant']);
+    expect(rolesOf('accountant', 'accountant,nonsense')).toEqual(['accountant']);
     expect(can('admin', 'school.manage')).toBe(true);
     expect(can('admin', 'users.manage')).toBe(true);
     expect(can('management', 'students.promote')).toBe(true);
@@ -74,7 +81,8 @@ describe('permissions', () => {
       seesAllBranches('admin'),
       seesAllBranches('management'),
       seesAllBranches('accountant'),
-    ]).toEqual([true, true, false]);
+      seesAllBranches('teacher'),
+    ]).toEqual([true, true, false, false]);
   });
 });
 

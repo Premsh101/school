@@ -460,7 +460,7 @@ routes.post('/receipts', requirePermission('fees.collect'), async (c) => {
     throw new AppError(400, 'The receipt date is before the session began.', {
       date: 'Before the session',
     });
-  if (!can(user.role, 'fees.cancel') && input.date < addDays(today, -7))
+  if (!can(user.roles, 'fees.cancel') && input.date < addDays(today, -7))
     throw new AppError(
       400,
       'You can date a receipt up to 7 days back. Ask the admin or management to enter an older one.',
@@ -536,7 +536,7 @@ routes.post('/receipts', requirePermission('fees.collect'), async (c) => {
     },
   );
   const owed = asOfReceipt.outstanding;
-  if (input.waive_late_fee && !can(user.role, 'fees.waive'))
+  if (input.waive_late_fee && !can(user.roles, 'fees.waive'))
     throw new AppError(403, 'Only the admin or management can waive a late fee.');
   const waived = input.waive_late_fee ? owed : 0;
   const lateTaken = input.waive_late_fee ? 0 : input.late_fee;
@@ -550,7 +550,7 @@ routes.post('/receipts', requirePermission('fees.collect'), async (c) => {
     );
   }
   // A discount with no money taken clears dues for nothing, so it is for admin and management.
-  if (feeCash === 0 && lateTaken === 0 && discount > 0 && !can(user.role, 'fees.waive'))
+  if (feeCash === 0 && lateTaken === 0 && discount > 0 && !can(user.roles, 'fees.waive'))
     throw new AppError(
       403,
       'Only the admin or management can give a discount without taking a payment.',

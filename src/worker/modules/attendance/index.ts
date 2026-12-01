@@ -7,6 +7,10 @@ export const attendanceModule: WorkerModule = {
   routes,
   permissions: ['attendance.view', 'attendance.mark'],
   // The admin has everything; management marks and sees attendance. Teachers have no login yet.
-  rolePermissions: { management: ['attendance.view', 'attendance.mark'] },
+  // A teacher marks their own class (the class they are class teacher of), on the day only.
+  rolePermissions: {
+    management: ['attendance.view', 'attendance.mark'],
+    teacher: ['attendance.view', 'attendance.mark'],
+  },
   backupTables: ['att_days', 'att_marks'],
 };

@@ -26,8 +26,8 @@ const isUniqueError = (e: unknown) => e instanceof Error && /UNIQUE constraint/i
 schoolRoutes.get('/home', async (c) => {
   const db = c.env.DB;
   const user = c.get('user');
-  const seeStudents = can(user.role, 'students.view');
-  const seeStaff = can(user.role, 'staff.view');
+  const seeStudents = can(user.roles, 'students.view');
+  const seeStaff = can(user.roles, 'staff.view');
   const sessionId = Number(c.req.query('session_id')) || null;
   const [groups, staff] = await db.batch([
     db

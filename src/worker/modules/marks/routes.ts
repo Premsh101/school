@@ -16,6 +16,7 @@ import { audit } from '../../core/audit';
 import { assertBranch, branchScope, requirePermission } from '../../core/auth';
 import { AppError, intParam, notFound, parse } from '../../core/errors';
 import type { AppEnv, Ctx } from '../../env';
+import { assertSection, sectionLimit, sectionSql, subjectsTaught } from '../../core/teachers';
 
 export const routes = new Hono<AppEnv>();
 
@@ -213,6 +214,7 @@ routes.delete('/exams/:id', requirePermission('marks.setup'), async (c) => {
 /** One exam with every class of the school: papers set, and how far marks entry has got. */
 routes.get('/exams/:id', requirePermission('marks.view'), async (c) => {
   const exam = await loadExam(c, intParam(c.req.param('id'), 'Exam'));
+  const limit = await sectionLimit(c, 'marks.view', exam.session_id, 'teach');
   const { results } = await c.env.DB.prepare(
     `SELECT sec.id AS section_id, sec.class_id, cl.name || ' ' || sec.name AS label,
             (SELECT COUNT(*) FROM enrolments e WHERE e.session_id = ?2 AND e.section_id = sec.id AND e.status = 'studying') AS students,
@@ -222,7 +224,7 @@ routes.get('/exams/:id', requirePermission('marks.view'), async (c) => {
               WHERE p.exam_id = ?1 AND p.class_id = sec.class_id AND e.section_id = sec.id
                 AND e.session_id = ?2 AND e.status = 'studying') AS entered
        FROM sections sec JOIN classes cl ON cl.id = sec.class_id
-      WHERE sec.branch_id = ?3 AND sec.active = 1
+      WHERE sec.branch_id = ?3 AND sec.active = 1 ${sectionSql(limit, 'sec.id')}
       ORDER BY cl.sort_order, sec.name`,
   )
     .bind(exam.id, exam.session_id, exam.branch_id)
@@ -332,6 +334,10 @@ routes.get('/exams/:id/sheet', requirePermission('marks.view'), async (c) => {
   const db = c.env.DB;
   const exam = await loadExam(c, intParam(c.req.param('id'), 'Exam'));
   const section = await loadSection(c, Number(c.req.query('section_id')) || 0, exam.branch_id);
+  assertSection(await sectionLimit(c, 'marks.view', exam.session_id, 'teach'), section.id);
+  // Which papers this person may enter: all of them, or a teacher's own subjects.
+  const enterLimit = await sectionLimit(c, 'marks.enter', exam.session_id, 'teach');
+  const taught = enterLimit === null ? 'all' : await subjectsTaught(c, exam.session_id, section.id);
   const [papers, students, marks, subjects, previous] = await db.batch([
     db
       .prepare(
@@ -415,6 +421,10 @@ routes.get('/exams/:id/sheet', requirePermission('marks.view'), async (c) => {
     class_id: section.class_id,
     label: section.label,
     papers: paperList,
+    my_papers:
+      taught === 'all'
+        ? null
+        : paperList.filter((p) => taught.includes(p.subject.toLowerCase())).map((p) => p.id),
     suggestions: (subjects!.results as { name: string }[]).map((s) => s.name),
     previous: paperList.length ? [] : (previous!.results as ExamSheet['previous']),
     students: rows.map((r) => ({ ...r, rank: ranks.get(r.enrolment_id) ?? null })),
@@ -434,6 +444,14 @@ routes.put('/exams/:id/marks', requirePermission('marks.enter'), async (c) => {
     .bind(input.paper_id, exam.id, section.class_id)
     .first<{ id: number; subject: string; max_marks: number }>();
   if (!paper) throw notFound('Paper');
+  if ((await sectionLimit(c, 'marks.enter', exam.session_id, 'teach')) !== null) {
+    const taught = await subjectsTaught(c, exam.session_id, section.id);
+    if (taught !== 'all' && !taught.includes(paper.subject.toLowerCase()))
+      throw new AppError(
+        403,
+        `You can enter marks only for the subjects you teach in ${section.label}. Ask the admin to add ${paper.subject} for you.`,
+      );
+  }
   const over = input.marks.find((m) => !m.absent && m.marks !== null && m.marks > paper.max_marks);
   if (over)
     throw new AppError(
@@ -495,6 +513,10 @@ routes.get('/card/:enrolmentId', requirePermission('marks.view'), async (c) => {
     .first<ReportCard['student'] & { session_id: number; class_id: number; section_id: number }>();
   if (!student) throw notFound('Student');
   assertBranch(c.get('user'), student.branch_id);
+  assertSection(
+    await sectionLimit(c, 'marks.view', student.session_id, 'teach'),
+    student.section_id,
+  );
   const { session_id, class_id, section_id, ...shown } = student;
   const [papers, marks] = await db.batch([
     db

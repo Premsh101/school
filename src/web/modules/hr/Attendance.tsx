@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { addDays, formatDate } from '../../../shared/dates';
-import type { AttendanceDay, MarkableStatus } from '../../../shared/hr';
+import { istTime, type AttendanceDay, type MarkableStatus } from '../../../shared/hr';
 import { api, query } from '../../app/api';
 import { useBoot } from '../../app/boot';
 import { t } from '../../app/i18n';
@@ -163,7 +163,13 @@ export function StaffAttendancePage() {
                       {r.name}
                     </span>
                     <span className="sub" style={{ display: 'block' }}>
-                      {r.designation}
+                      {[
+                        r.designation,
+                        r.in_at ? t('In {time}', { time: istTime(r.in_at) }) : '',
+                        r.out_at ? t('Out {time}', { time: istTime(r.out_at) }) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
                   </span>
                   {r.status === 'leave' || r.status === 'half_leave' ? (

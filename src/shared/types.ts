@@ -40,6 +40,8 @@ export interface Me {
   username: string;
   name: string;
   role: Role;
+  /** The main role and any extra ones. */
+  roles: Role[];
   permissions: string[];
   /** The school chosen at sign-in; null = all schools (admin and management only). */
   branch_id: number | null;
@@ -70,6 +72,8 @@ export interface UserRow {
   username: string;
   name: string;
   role: Role;
+  extra_roles: Role[];
+  staff_id: number | null;
   active: number;
   must_change_password: number;
   branch_ids: number[];

@@ -122,6 +122,8 @@ export interface ExamSheet {
   class_id: number;
   label: string;
   papers: ExamPaper[];
+  /** Papers the signed-in person may enter marks for; null = all of them. */
+  my_papers: number[] | null;
   /** Subject names to offer when setting the papers. */
   suggestions: string[];
   /** The same class's papers in the school's latest other exam, to start from. */

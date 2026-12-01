@@ -75,3 +75,15 @@ grid like the paper register), leave taken, leave balances, salary register, sal
 - Leave: CL 12, SL 6, LWP; no carry-over; half days allowed.
 - Salaries are visible to the admin only.
 - Teachers do not sign in yet.
+
+## Check in and out (owner's request, 2026-12-01)
+
+Staff with a login (teachers) tap **Check in** when they reach school and **Check out** when they
+leave, once each a day (table `staff_checkins`, migration `0015_staff_checkins.sql`). Not on a
+Sunday, a holiday or a day of approved leave. Checking in marks the day **present** if the office
+has not marked it; the office's own mark, or approved leave, always wins. The office sees the times
+beside each name on Staff attendance, and in Reports → Staff → **Check-in times** (month, school:
+date, name, in, out, hours). The app does not check where the phone is.
+
+Staff also see their own days, the holidays and their payslips (**My attendance**, **My
+payslips**; permission `hr.me`). Leave waiting for an answer shows on the office's home page.

@@ -38,7 +38,7 @@ export function Layout() {
     onError: (e) => toast(e instanceof Error ? e.message : t('Could not change school')),
   });
   const signOut = useSignOut(toast);
-  const items = navItems(boot.can, boot.modules);
+  const items = navItems(boot.can, boot.modules, boot.user.roles);
   const tabs = items.filter((i) => i.group === 'main').slice(0, 4);
   const groups = (['main', 'school', 'admin', 'me'] as const).map((g) => ({
     g,
@@ -84,7 +84,7 @@ export function Layout() {
           </span>
           <span>
             {boot.user.name}
-            <small>{t(ROLE_LABELS[boot.user.role])}</small>
+            <small>{boot.user.roles.map((r) => t(ROLE_LABELS[r])).join(' + ')}</small>
           </span>
         </Link>
         <button

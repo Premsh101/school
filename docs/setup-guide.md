@@ -157,10 +157,20 @@ knows `admin@123` could sign in as the admin. The same goes for `manager@123`: s
    - **Role**:
      - **Management**: students, staff and fees in every school.
      - **Accountant**: fees in the schools you tick. Tick Kamalganj, Kannauj, or both.
+     - **Teacher**: their own class (see below). Signs in with their phone number.
      - **Admin**: everything, including logins and settings. Give this only to the owner.
    - **First password**: tell it to the person. When they sign in the first time, they must choose their own password, so you never know it.
    - Tap **Save**.
-4. **Add your students.** Either tap **Students**, then **Add student** one by one, or tap **More**, then **Import students** to upload an Excel or CSV list. The page has a **Download sample file** button that shows the columns.
+4. **Teachers.** First add each teacher under **Staff** with their phone number. Then:
+   - **Logins** → **Add login** → Role **Teacher** → choose the teacher under **Staff member**. Their
+     phone number becomes the username. Tick **Also works the fee counter** if they collect fees too.
+     Type a first password and save; give the number and password to the teacher.
+   - **More** → **Class teachers** → tap a class → choose its **Class teacher**, and add **Subject
+     teachers** (for example Science: Neha Verma) for those who teach other classes.
+   - The teacher signs in with their phone number, chooses their own password, and sees **My class**:
+     today's attendance, the students with fees due (with WhatsApp and Call buttons), exams and marks,
+     their timetable and their leave.
+5. **Add your students.** Either tap **Students**, then **Add student** one by one, or tap **More**, then **Import students** to upload an Excel or CSV list. The page has a **Download sample file** button that shows the columns.
 
 Each student gets their fees copied from their school's chart as soon as they are added.
 

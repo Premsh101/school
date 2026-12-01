@@ -13,6 +13,7 @@ export const hrModule: WorkerModule = {
     'leave_types',
     'leave_requests',
     'staff_attendance',
+    'staff_checkins',
     'staff_pay',
     'salary_advances',
     'salary_slips',

@@ -28,6 +28,26 @@ export interface Period {
   starts: string;
   ends: string;
 }
+/** A teacher's own day: their periods, classes they cover for others, and theirs given away. */
+export interface MyDayPeriod {
+  period_id: number;
+  period: string;
+  starts: string;
+  ends: string;
+  class: string;
+  subject: string;
+  /** own: their class; extra: covering for someone away; given: someone covers theirs. */
+  kind: 'own' | 'extra' | 'given';
+  /** The absent teacher (extra) or the one covering (given), if any. */
+  other: string | null;
+}
+export interface MyTimetableDay {
+  date: string;
+  day_off: string | null;
+  away: boolean;
+  periods: MyDayPeriod[];
+}
+
 export interface Entry {
   id: number;
   weekday: number;
@@ -182,19 +202,20 @@ export interface ArrangementDay {
   teachers: { id: number; name: string }[];
 }
 
+// For the office (who was away, who took which class); teachers see their own day on My class.
 export const TIMETABLE_REPORTS = [
   {
     id: 'arrangements',
     name: 'Arrangement register',
     description: 'Every arrangement in a period: who was away, which class, and who took it.',
     filters: ['dates', 'branch'],
-    permission: 'timetable.view',
+    permission: 'timetable.arrange',
   },
   {
     id: 'workload',
     name: 'Teacher workload',
     description: 'Periods each teacher takes in a week, and arrangements taken in a period.',
     filters: ['dates', 'branch'],
-    permission: 'timetable.view',
+    permission: 'timetable.arrange',
   },
 ] as const satisfies readonly (ReportDef & { permission: string })[];

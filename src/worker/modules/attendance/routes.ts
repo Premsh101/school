@@ -19,6 +19,7 @@ import { audit } from '../../core/audit';
 import { assertBranch, assertCan, branchScope, requirePermission, scopeSql } from '../../core/auth';
 import { AppError, notFound, parse } from '../../core/errors';
 import type { AppEnv, Ctx } from '../../env';
+import { assertSection, sectionLimit, sectionSql } from '../../core/teachers';
 import { dayOffName } from '../hr/service';
 
 export const routes = new Hono<AppEnv>();
@@ -70,6 +71,7 @@ routes.get('/overview', requirePermission('attendance.view'), async (c) => {
   const branchId = branchOf(c, q.branch_id);
   const date = q.date && isValidDate(q.date) ? q.date : todayIST();
   const sessionId = Number(q.session_id) || 0;
+  const limit = await sectionLimit(c, 'attendance.view', sessionId);
   const { results } = await db
     .prepare(
       `SELECT sec.id AS section_id, sec.class_id, ${sectionLabel} AS label,
@@ -78,7 +80,7 @@ routes.get('/overview', requirePermission('attendance.view'), async (c) => {
               d.id IS NOT NULL AS marked, ${COUNTS}
          FROM sections sec JOIN classes cl ON cl.id = sec.class_id
          LEFT JOIN att_days d ON d.section_id = sec.id AND d.date = ?3
-        WHERE sec.branch_id = ?1 AND sec.active = 1
+        WHERE sec.branch_id = ?1 AND sec.active = 1 ${sectionSql(limit, 'sec.id')}
         ORDER BY cl.sort_order, sec.name`,
     )
     .bind(branchId, sessionId, date)
@@ -98,6 +100,7 @@ routes.get('/day', requirePermission('attendance.view'), async (c) => {
   const section = await loadSection(c, Number(q.section_id) || 0);
   const date = q.date && isValidDate(q.date) ? q.date : todayIST();
   const sessionId = Number(q.session_id) || 0;
+  assertSection(await sectionLimit(c, 'attendance.view', sessionId), section.id);
   const [day, students] = await db.batch([
     db
       .prepare('SELECT id, marked_by_name FROM att_days WHERE section_id = ? AND date = ?')
@@ -131,6 +134,15 @@ routes.put('/day', requirePermission('attendance.mark'), async (c) => {
   const user = c.get('user');
   const input = parse(dayInput, await c.req.json());
   const section = await loadSection(c, input.section_id);
+  const limit = await sectionLimit(c, 'attendance.mark', input.session_id);
+  assertSection(limit, section.id);
+  // A teacher marks the day itself; an earlier day is corrected by management or the admin.
+  if (limit !== null && input.date !== todayIST())
+    throw new AppError(
+      403,
+      'Teachers can mark attendance only for today. Ask the office to correct an earlier day.',
+      { date: 'Today only' },
+    );
   if (input.date > todayIST())
     throw new AppError(400, 'Attendance cannot be marked for a day that has not come yet.', {
       date: 'In the future',
@@ -138,10 +150,14 @@ routes.put('/day', requirePermission('attendance.mark'), async (c) => {
   const off = await dayOffName(db, section.branch_id, input.date);
   if (off) throw new AppError(400, `${off} is a day off, so there is no attendance to mark.`);
   const session = await db
-    .prepare('SELECT id FROM academic_sessions WHERE id = ?')
+    .prepare('SELECT id, is_current FROM academic_sessions WHERE id = ?')
     .bind(input.session_id)
-    .first();
+    .first<{ id: number; is_current: number }>();
   if (!session) throw notFound('Session');
+  // A teacher's classes are those of the current session (an old session's class may be someone
+  // else's now).
+  if (limit !== null && !session.is_current)
+    throw new AppError(403, 'Teachers mark attendance in the current session only.');
   const now = new Date().toISOString();
   const dayId = `(SELECT id FROM att_days WHERE section_id = ?1 AND date = ?2)`;
   await db.batch([
@@ -186,6 +202,7 @@ routes.get('/today', requirePermission('attendance.view'), async (c) => {
   const user = c.get('user');
   const today = todayIST();
   const sessionId = Number(c.req.query('session_id')) || 0;
+  const limit = await sectionLimit(c, 'attendance.view', sessionId);
   const row = await c.env.DB.prepare(
     `SELECT COUNT(*) AS sections, SUM(marked) AS marked, SUM(CASE WHEN marked THEN students ELSE 0 END) AS students,
             SUM(absent) AS absent, SUM(half) AS half, SUM(leave_) AS leave
@@ -195,7 +212,7 @@ routes.get('/today', requirePermission('attendance.view'), async (c) => {
                     (SELECT COUNT(*) FROM att_marks m WHERE m.day_id = d.id AND m.status = 'half') AS half,
                     (SELECT COUNT(*) FROM att_marks m WHERE m.day_id = d.id AND m.status = 'leave') AS leave_
                FROM sections sec LEFT JOIN att_days d ON d.section_id = sec.id AND d.date = ?2
-              WHERE sec.active = 1 ${scopeSql(user, 'sec.branch_id')})
+              WHERE sec.active = 1 ${scopeSql(user, 'sec.branch_id')} ${sectionSql(limit, 'sec.id')})
       WHERE students > 0`,
   )
     .bind(sessionId, today)
@@ -244,6 +261,8 @@ routes.get('/reports/:name', async (c) => {
   const sessionId = Number(q.session_id) || 0;
   const branchId = Number(q.branch_id) || null;
   if (branchId) assertBranch(user, branchId);
+  // A teacher's reports cover their own classes only.
+  const limit = await sectionLimit(c, report.permission, sessionId);
   const classId = Number(q.class_id) || null;
   const sectionId = Number(q.section_id) || null;
   const from = q.from && isValidDate(q.from) ? q.from : null;
@@ -256,7 +275,7 @@ routes.get('/reports/:name', async (c) => {
       truncated: rows.length > 3000,
     });
   const dayWhere = `d.session_id = ?1 AND (?2 IS NULL OR d.branch_id = ?2) AND (?3 IS NULL OR d.class_id = ?3)
-    AND (?4 IS NULL OR d.section_id = ?4) ${scopeSql(user, 'd.branch_id')}`;
+    AND (?4 IS NULL OR d.section_id = ?4) ${scopeSql(user, 'd.branch_id')} ${sectionSql(limit, 'd.section_id')}`;
   const base = [sessionId, branchId, classId, sectionId];
 
   switch (report.id) {
@@ -304,7 +323,7 @@ routes.get('/reports/:name', async (c) => {
                JOIN sections sec ON sec.id = e.section_id JOIN classes cl ON cl.id = e.class_id
               WHERE e.session_id = ?1 AND e.class_id = ?3 AND (?2 IS NULL OR e.branch_id = ?2)
                 AND (?4 IS NULL OR e.section_id = ?4) AND (e.status = 'studying' OR e.left_date >= ?5)
-                ${scopeSql(user, 'e.branch_id')}
+                ${scopeSql(user, 'e.branch_id')} ${sectionSql(limit, 'e.section_id')}
               ORDER BY sec.branch_id, sec.name, e.roll_no IS NULL, e.roll_no, s.name LIMIT 500`,
           )
           .bind(...base, monthStart(month)),
@@ -389,7 +408,7 @@ routes.get('/reports/:name', async (c) => {
              FROM enrolments e JOIN students s ON s.id = e.student_id
              JOIN classes cl ON cl.id = e.class_id JOIN sections sec ON sec.id = e.section_id
             WHERE e.session_id = ?1 AND (?2 IS NULL OR e.branch_id = ?2) AND (?3 IS NULL OR e.class_id = ?3)
-              AND (?4 IS NULL OR e.section_id = ?4) AND e.status = 'studying' ${scopeSql(user, 'e.branch_id')}
+              AND (?4 IS NULL OR e.section_id = ?4) AND e.status = 'studying' ${scopeSql(user, 'e.branch_id')} ${sectionSql(limit, 'e.section_id')}
             ORDER BY cl.sort_order, sec.name, e.roll_no IS NULL, e.roll_no, s.name LIMIT 3001`,
         )
         .bind(...base, f, t)

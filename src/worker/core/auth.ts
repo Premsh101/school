@@ -1,6 +1,13 @@
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
-import { can, isRole, seesAllBranches, type Permission, type Role } from '../../shared/permissions';
+import {
+  can,
+  isRole,
+  rolesOf,
+  seesAllBranches,
+  type Permission,
+  type Role,
+} from '../../shared/permissions';
 import type { AppEnv, AuthUser, Ctx } from '../env';
 import { AppError } from './errors';
 import { newToken, sha256 } from './password';
@@ -59,7 +66,7 @@ export async function currentUser(c: Ctx): Promise<AuthUser | null> {
   const token = getCookie(c, COOKIE);
   if (!token) return null;
   const row = await c.env.DB.prepare(
-    `SELECT u.id, u.username, u.name, u.role, u.must_change_password, s.id AS session_id,
+    `SELECT u.id, u.username, u.name, u.role, u.extra_roles, u.must_change_password, s.id AS session_id,
             s.branch_id AS session_branch_id,
             (SELECT active FROM branches WHERE id = s.branch_id) AS branch_active,
             (SELECT group_concat(branch_id) FROM user_branches WHERE user_id = u.id) AS branch_ids,
@@ -73,6 +80,7 @@ export async function currentUser(c: Ctx): Promise<AuthUser | null> {
       username: string;
       name: string;
       role: string;
+      extra_roles: string;
       must_change_password: number;
       session_id: number;
       session_branch_id: number | null;
@@ -91,6 +99,7 @@ export async function currentUser(c: Ctx): Promise<AuthUser | null> {
     username: row.username,
     name: row.name,
     role: row.role,
+    roles: rolesOf(row.role, row.extra_roles),
     assigned_branch_ids: assigned,
     session_branch_id: row.session_branch_id,
     // "All schools" means every school except the demo ones, which hold sample data only.
@@ -126,7 +135,7 @@ export const requirePermission = (permission: Permission) =>
   });
 
 export function assertCan(user: AuthUser, permission: Permission): void {
-  if (!can(user.role, permission)) {
+  if (!can(user.roles, permission)) {
     throw new AppError(403, 'You do not have permission to do this. Ask the admin if you need it.');
   }
 }

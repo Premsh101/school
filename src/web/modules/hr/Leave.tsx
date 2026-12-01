@@ -30,13 +30,13 @@ import {
 } from '../../components/ui';
 
 type Tab = 'requests' | 'balances' | 'types';
-const STATUS_TONE: Record<LeaveStatus, 'green' | 'red' | 'grey' | undefined> = {
+export const STATUS_TONE: Record<LeaveStatus, 'green' | 'red' | 'grey' | undefined> = {
   pending: undefined,
   approved: 'green',
   rejected: 'red',
   cancelled: 'grey',
 };
-const STATUS_LABEL: Record<LeaveStatus, string> = {
+export const STATUS_LABEL: Record<LeaveStatus, string> = {
   pending: 'Waiting',
   approved: 'Approved',
   rejected: 'Rejected',
@@ -85,22 +85,12 @@ export function LeavePage() {
 
 function Requests() {
   const boot = useBoot();
-  const refresh = useRefresh();
-  const toast = useToast();
   const [cancelling, setCancelling] = useState<LeaveRequest | null>(null);
+  const [deciding, setDeciding] = useState<LeaveRequest | null>(null);
   const list = useQuery({
     queryKey: ['hr', 'leave', 'requests', boot.session?.id],
     queryFn: () =>
       api.get<LeaveRequest[]>(`/hr/leave/requests${query({ session_id: boot.session?.id })}`),
-  });
-  const decide = useMutation({
-    mutationFn: (v: { id: number; approve: boolean }) =>
-      api.post(`/hr/leave/requests/${v.id}/decide`, { approve: v.approve }),
-    onSuccess: async (_d, v) => {
-      await refresh();
-      toast(v.approve ? t('Leave approved') : t('Leave rejected'));
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : t('Could not save')),
   });
   if (list.isPending) return <Loading />;
   if (list.error) return <ErrorNote error={list.error} />;
@@ -132,19 +122,9 @@ function Requests() {
               </span>
               <Badge tone={STATUS_TONE[r.status]}>{t(STATUS_LABEL[r.status])}</Badge>
               {r.status === 'pending' && (
-                <>
-                  <Button
-                    small
-                    variant="primary"
-                    busy={decide.isPending}
-                    onClick={() => decide.mutate({ id: r.id, approve: true })}
-                  >
-                    {t('Approve')}
-                  </Button>
-                  <Button small onClick={() => decide.mutate({ id: r.id, approve: false })}>
-                    {t('Reject')}
-                  </Button>
-                </>
+                <Button small variant="primary" onClick={() => setDeciding(r)}>
+                  {t('Approve or reject')}
+                </Button>
               )}
               {(r.status === 'pending' || r.status === 'approved') && (
                 <Button small variant="danger" onClick={() => setCancelling(r)}>
@@ -156,6 +136,7 @@ function Requests() {
         ))}
       </ul>
       {cancelling && <CancelLeaveSheet request={cancelling} onClose={() => setCancelling(null)} />}
+      {deciding && <DecideSheet request={deciding} onClose={() => setDeciding(null)} />}
     </>
   );
 }
@@ -455,6 +436,64 @@ function TypeSheet({ type, onClose }: { type: LeaveType | null; onClose: () => v
       <Button variant="primary" block busy={save.isPending} onClick={() => save.mutate()}>
         {t('Save')}
       </Button>
+    </Sheet>
+  );
+}
+
+/** Approve or reject a request, with a comment the staff member sees in My leave. */
+function DecideSheet({ request: r, onClose }: { request: LeaveRequest; onClose: () => void }) {
+  const refresh = useRefresh();
+  const toast = useToast();
+  const [note, setNote] = useState('');
+  const decide = useMutation({
+    mutationFn: (approve: boolean) =>
+      api.post(`/hr/leave/requests/${r.id}/decide`, { approve, note }),
+    onSuccess: async (_d, approve) => {
+      await refresh();
+      toast(approve ? t('Leave approved') : t('Leave rejected'));
+      onClose();
+    },
+  });
+  return (
+    <Sheet title={t('Leave of {name}', { name: r.staff_name })} onClose={onClose}>
+      <p style={{ margin: 0 }}>
+        {r.leave_type} ·{' '}
+        {r.from_date === r.to_date
+          ? formatDate(r.from_date)
+          : `${formatDate(r.from_date)} – ${formatDate(r.to_date)}`}{' '}
+        · {t('{n} days', { n: unitsAsDays(r.units) })}
+      </p>
+      {r.reason && (
+        <p className="muted" style={{ margin: 0 }}>
+          {t('Reason: {reason}', { reason: r.reason })}
+        </p>
+      )}
+      <TextField
+        label={t('Comment (optional)')}
+        hint={t('The staff member sees this in My leave.')}
+        value={note}
+        onChange={setNote}
+        maxLength={200}
+      />
+      <ErrorNote error={decide.error} />
+      <div className="grid2">
+        <Button
+          variant="primary"
+          block
+          busy={decide.isPending && decide.variables}
+          onClick={() => decide.mutate(true)}
+        >
+          {t('Approve')}
+        </Button>
+        <Button
+          variant="danger"
+          block
+          busy={decide.isPending && !decide.variables}
+          onClick={() => decide.mutate(false)}
+        >
+          {t('Reject')}
+        </Button>
+      </div>
     </Sheet>
   );
 }

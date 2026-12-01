@@ -7,6 +7,9 @@ export const timetableModule: WorkerModule = {
   routes,
   permissions: ['timetable.view', 'timetable.edit', 'timetable.arrange'],
   // The admin has everything; management runs the timetable too.
-  rolePermissions: { management: ['timetable.view', 'timetable.edit', 'timetable.arrange'] },
+  rolePermissions: {
+    management: ['timetable.view', 'timetable.edit', 'timetable.arrange'],
+    teacher: ['timetable.view'],
+  },
   backupTables: ['tt_periods', 'tt_entries', 'tt_arrangements', 'tt_away'],
 };

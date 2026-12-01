@@ -12,6 +12,8 @@ import { Kpi } from '../components/dash';
 import { Icon } from '../components/icons';
 import { ErrorNote, useToast } from '../components/ui';
 import { webModules } from '../modules';
+import { CheckInCard } from '../modules/hr/Me';
+import { useMyTeaching } from './MyClass';
 
 const count = (n: number) => n.toLocaleString('en-IN');
 
@@ -94,6 +96,12 @@ export function HomePage() {
             },
           )}
         </p>
+      )}
+      {boot.user.roles.includes('teacher') && (
+        <div className="stack" style={{ margin: '14px 0' }}>
+          <CheckInCard />
+          <MyClassCard />
+        </div>
       )}
       <ErrorNote error={home.error} />
 
@@ -204,10 +212,41 @@ export function HomePage() {
   );
 }
 
+/** A teacher's home: their class at a glance. */
+function MyClassCard() {
+  const mine = useMyTeaching();
+  const m = mine.data;
+  if (!m) return null;
+  return (
+    <ul className="list">
+      <li>
+        <Link to="/my-class" className="item">
+          <Icon name="students" />
+          <span className="grow">
+            <span className="title" style={{ display: 'block' }}>
+              {m.classes.length
+                ? t('My class: {name}', { name: m.classes.map((c) => c.label).join(', ') })
+                : t('My class')}
+            </span>
+            <span className="sub" style={{ display: 'block', whiteSpace: 'normal' }}>
+              {!m.staff
+                ? t('Your login is not linked to a staff member yet. Ask the admin.')
+                : t('Attendance, marks, fee reminders, timetable and leave')}
+            </span>
+          </span>
+          <Icon name="chevron" />
+        </Link>
+      </li>
+    </ul>
+  );
+}
+
 /** Big tappable tiles for the school's everyday work. */
 function ShortcutGrid() {
   const boot = useBoot();
-  const items = navItems(boot.can, boot.modules).filter((i) => i.group === 'school');
+  const items = navItems(boot.can, boot.modules, boot.user.roles).filter(
+    (i) => i.group === 'school',
+  );
   if (items.length === 0) return null;
   return (
     <section style={{ marginTop: 22 }}>
@@ -231,7 +270,7 @@ export function MorePage() {
   const boot = useBoot();
   const toast = useToast();
   const signOut = useSignOut(toast);
-  const items = navItems(boot.can, boot.modules);
+  const items = navItems(boot.can, boot.modules, boot.user.roles);
   return (
     <div className="stack">
       <h1>{t('More')}</h1>

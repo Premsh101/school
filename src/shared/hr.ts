@@ -145,7 +145,47 @@ export interface AttendanceDay {
     status: AttendanceStatus | null;
     /** The leave type's name when the day is covered by approved leave. */
     leave: string | null;
+    /** Checked in and out on the app (ISO times), if they did. */
+    in_at: string | null;
+    out_at: string | null;
   }[];
+}
+
+/** "8:05 am" in India time, from an ISO time. */
+export function istTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  return new Date(iso)
+    .toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .toLowerCase();
+}
+
+/** A staff member's own page: today, the month day by day, holidays, and their payslips. */
+export interface MyDay {
+  date: string;
+  day_off: string | null;
+  status: AttendanceStatus | null;
+  leave: string | null;
+  in_at: string | null;
+  out_at: string | null;
+}
+export interface MyAttendance {
+  staff: { id: number; name: string; branch_id: number; joining_date: string | null };
+  today: MyDay;
+  month: string;
+  days: MyDay[];
+  holidays: { date: string; name: string }[];
+}
+export interface MySlipRow {
+  id: number;
+  month: string;
+  net: number;
+  paid_date: string;
+  cancelled_at: string | null;
 }
 export interface LeaveType {
   id: number;
@@ -237,6 +277,13 @@ export const HR_REPORTS = [
     id: 'register',
     name: 'Staff attendance register',
     description: 'The month as a grid, like the paper register: P, A, H (half day), L (leave).',
+    filters: ['month', 'branch'],
+    permission: 'hr.attendance',
+  },
+  {
+    id: 'checkins',
+    name: 'Check-in times',
+    description: 'When each staff member checked in and out on the app, day by day.',
     filters: ['month', 'branch'],
     permission: 'hr.attendance',
   },

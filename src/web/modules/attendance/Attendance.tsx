@@ -193,7 +193,9 @@ export function ClassAttendancePage() {
     },
   });
   const d = day.data;
-  const canMark = boot.can('attendance.mark');
+  // A teacher (not the office) marks the day itself only; earlier days are corrected by the office.
+  const officeMarks = boot.user.roles.some((r) => r === 'admin' || r === 'management');
+  const canMark = boot.can('attendance.mark') && (officeMarks || date === boot.today);
   const away = Object.values(status).filter((s) => s !== 'present' && s !== 'late').length;
   return (
     <div className="stack">
@@ -225,6 +227,11 @@ export function ClassAttendancePage() {
                 })
               : t('Not marked yet. Tap the students who are not present, then save.')}
           </p>
+          {!canMark && boot.can('attendance.mark') && (
+            <p className="note info">
+              {t('Teachers mark today only. Ask the office to change an earlier day.')}
+            </p>
+          )}
           <ul className="att-students">
             {d.students.map((s) => {
               const now = status[s.enrolment_id] ?? 'present';

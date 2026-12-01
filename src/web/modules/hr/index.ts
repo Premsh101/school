@@ -3,7 +3,9 @@ import type { WebModule } from '../index';
 import { StaffAttendancePage } from './Attendance';
 import { HolidaysPage } from './Holidays';
 import { LeavePage } from './Leave';
-import { PayslipPage, SalaryPage } from './Salary';
+import { MyLeavePage } from './MyLeave';
+import { LeaveWaitingWidget, MyAttendancePage, MyPayPage } from './Me';
+import { MyPayslipPage, PayslipPage, SalaryPage } from './Salary';
 
 export const hrWebModule: WebModule = {
   id: 'hr',
@@ -13,6 +15,10 @@ export const hrWebModule: WebModule = {
     { path: 'attendance', component: StaffAttendancePage, permission: 'hr.attendance' },
     { path: 'holidays', component: HolidaysPage, permission: 'hr.attendance' },
     { path: 'leave', component: LeavePage, permission: 'hr.leave' },
+    { path: 'my-leave', component: MyLeavePage, permission: 'hr.leave.own' },
+    { path: 'me', component: MyAttendancePage, permission: 'hr.me' },
+    { path: 'my-pay', component: MyPayPage, permission: 'hr.me' },
+    { path: 'my-payslip/:id', component: MyPayslipPage, permission: 'hr.me' },
     { path: 'salary', component: SalaryPage, permission: 'hr.salary' },
     { path: 'payslip/:id', component: PayslipPage, permission: 'hr.salary' },
   ],
@@ -32,8 +38,32 @@ export const hrWebModule: WebModule = {
       group: 'school',
     },
     { to: '/hr/salary', label: 'Salary', icon: 'wallet', permission: 'hr.salary', group: 'school' },
+    {
+      to: '/hr/me',
+      label: 'My attendance',
+      icon: 'calendar',
+      permission: 'hr.me',
+      group: 'me',
+      roles: ['teacher'],
+    },
+    {
+      to: '/hr/my-pay',
+      label: 'My payslips',
+      icon: 'wallet',
+      permission: 'hr.me',
+      group: 'me',
+      roles: ['teacher'],
+    },
+    {
+      to: '/hr/my-leave',
+      label: 'My leave',
+      icon: 'clock',
+      permission: 'hr.leave.own',
+      group: 'me',
+      roles: ['teacher'],
+    },
   ],
-  permissions: ['hr.attendance', 'hr.leave', 'hr.salary', 'hr.settings'],
+  permissions: ['hr.attendance', 'hr.leave', 'hr.salary', 'hr.settings', 'hr.leave.own', 'hr.me'],
   reports: {
     title: 'Staff',
     endpoint: '/hr/reports',
@@ -41,5 +71,7 @@ export const hrWebModule: WebModule = {
     icon: 'staff',
     list: HR_REPORTS,
   },
-  dashboardWidgets: [],
+  dashboardWidgets: [
+    { id: 'leave-waiting', component: LeaveWaitingWidget, permission: 'hr.leave' },
+  ],
 };
