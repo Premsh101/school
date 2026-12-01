@@ -29,6 +29,20 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-12-01 — Check in and out, a teacher's own payslips and holidays
+
+Owner's request: teachers mark their arrival and leaving on the app, and see their payslips, leave
+and holidays; admin and management approve or reject leave.
+
+- **Check-in is a time, not a location.** Times are stored per person per day; checking in marks the
+  day present only if it is unmarked, so the office and approved leave keep the last word. Checking
+  where the phone is would need the browser's location and a stored school position; left out
+  until the owner wants it.
+- Own data goes through `/api/hr/me/*`, which looks up the login's own staff member, so nobody can
+  ask for another person's payslip by number.
+- Approving and rejecting leave was already there for admin and management; a home tile now shows
+  how many requests wait.
+
 ## 2026-12-01 — Teacher logins
 
 Owner's request: teachers sign in with their phone number (first password from the admin, who can

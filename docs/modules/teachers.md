@@ -25,14 +25,17 @@ teacher and any number of subject teachers (subject + teacher). Set again each s
 
 ## What a teacher can do
 
-| Area               | Class teacher of the class                              | Subject teacher                        | Elsewhere |
-| ------------------ | ------------------------------------------------------- | -------------------------------------- | --------- |
-| Student attendance | mark **today**, see past days and reports               | —                                      | —         |
-| Exams and marks    | see the class, enter **every** subject                  | see the class, enter **their subject** | —         |
-| Report card        | yes                                                     | yes                                    | —         |
-| Fee reminders      | the class's dues, WhatsApp and call                     | —                                      | —         |
-| Timetable          | the whole school's (read only)                          |                                        |           |
-| Leave              | ask for their own, see balance, take back while waiting |                                        |           |
+| Area               | Class teacher of the class                                | Subject teacher                        | Elsewhere |
+| ------------------ | --------------------------------------------------------- | -------------------------------------- | --------- |
+| Student attendance | mark **today**, see past days and reports                 | —                                      | —         |
+| Exams and marks    | see the class, enter **every** subject                    | see the class, enter **their subject** | —         |
+| Report card        | yes                                                       | yes                                    | —         |
+| Fee reminders      | the class's dues, WhatsApp and call                       | —                                      | —         |
+| Timetable          | the whole school's (read only)                            |                                        |           |
+| Leave              | ask for their own, see balance, take back while waiting   |                                        |           |
+| Check in / out     | once a day each, on the app (marks the day present)       |                                        |           |
+| My attendance      | their days with check-in times, and the school's holidays |                                        |           |
+| My payslips        | their own payslips, to see and print                      |                                        |           |
 
 - Attendance of an earlier day is corrected by management or the admin, not the teacher.
 - A teacher does not open the student list, fees pages or staff pages, unless they are also an
@@ -44,12 +47,20 @@ teacher and any number of subject teachers (subject + teacher). Set again each s
 
 ## Screens
 
+**Home** for a teacher starts with today's **Check in** / **Check out** button and their class.
 **My class** (home tab for teachers): the class, today's attendance (tap to mark), links to exams
 and marks, their timetable and their leave, then the students with fees due, each with WhatsApp and
 Call, and the students with nothing due. **My leave**: balances, ask for leave, requests and answers.
 **Class teachers** (office). **Logins** (role Teacher, staff member, fee counter).
 
+## My attendance, payslips and leave answers
+
+**My attendance**: today's check-in, the month day by day with check-in and check-out times, and
+the session's holidays. **My payslips**: every payslip, tap to see and print. Admin and management
+approve or reject leave under Staff leave (a home tile shows how many wait); the teacher sees the
+answer in My leave. Rules for check-in are in `docs/modules/hr.md`.
+
 ## Not built yet
 
-Staff self check-in for staff attendance, student leave notes from teachers, lecture log and
+Checking where a check-in happens (location), student leave notes from teachers, lecture log and
 syllabus (phase 3b), and parents' logins.
