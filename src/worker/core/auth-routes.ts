@@ -90,7 +90,7 @@ authRoutes.get('/bootstrap', async (c) => {
     (settings!.results as { key: string; value: string }[]).map((r) => [r.key, r.value]),
   );
   const permissions = [...CORE_PERMISSIONS, ...modules.flatMap((m) => m.permissions)].filter((p) =>
-    can(user.role, p),
+    can(user.roles, p),
   );
   return c.json<Bootstrap>({
     ...base,
@@ -99,6 +99,7 @@ authRoutes.get('/bootstrap', async (c) => {
       username: user.username,
       name: user.name,
       role: user.role,
+      roles: user.roles,
       permissions,
       branch_id: user.session_branch_id,
       all_schools: seesAllBranches(user.role),

@@ -11,6 +11,7 @@ import { promotionRoutes } from './core/promotion-routes';
 import { reportRoutes } from './core/reports-routes';
 import { schoolRoutes } from './core/school-routes';
 import { staffRoutes } from './core/staff-routes';
+import { teacherRoutes } from './core/teachers';
 import { studentRoutes } from './core/students-routes';
 import { userRoutes } from './core/users-routes';
 import type { AppEnv } from './env';
@@ -49,6 +50,7 @@ secured.route('/', importRoutes); // before studentRoutes so /students/import is
 secured.route('/', studentRoutes);
 secured.route('/', promotionRoutes);
 secured.route('/', staffRoutes);
+secured.route('/', teacherRoutes);
 secured.route('/', platformRoutes);
 secured.route('/', reportRoutes);
 

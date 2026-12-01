@@ -5,9 +5,11 @@ export const HR_PERMISSIONS: Permission[] = [
   'hr.leave', // enter, approve and cancel leave; balances
   'hr.salary', // salaries, payslips and advances
   'hr.settings', // leave types
+  'hr.leave.own', // ask for one's own leave (teachers)
 ];
 
 /** The admin has everything. Management runs attendance and leave; salaries are for the admin only. */
 export const HR_ROLE_PERMISSIONS: Partial<Record<Role, Permission[]>> = {
   management: ['hr.attendance', 'hr.leave'],
+  teacher: ['hr.leave.own'],
 };

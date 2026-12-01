@@ -17,7 +17,7 @@ export const feesWebModule: WebModule = {
   routes: [
     { path: '', component: DashboardPage, permission: 'fees.view' },
     { path: 'collect', component: CollectPage, permission: 'fees.collect' },
-    { path: 'reminders', component: RemindersPage, permission: 'fees.collect' },
+    { path: 'reminders', component: RemindersPage, permission: 'fees.remind' },
     { path: 'student/:id', component: StudentFeesPage, permission: 'fees.view' },
     { path: 'student/:id/edit', component: EditFeesPage, permission: 'fees.edit' },
     { path: 'receipt/:id', component: ReceiptPage, permission: 'fees.view' },
@@ -32,7 +32,7 @@ export const feesWebModule: WebModule = {
       to: '/fees/reminders',
       label: 'Fee reminders',
       icon: 'phone',
-      permission: 'fees.collect',
+      permission: 'fees.remind',
       group: 'school',
     },
     {
@@ -50,6 +50,7 @@ export const feesWebModule: WebModule = {
     'fees.cancel',
     'fees.rates.edit',
     'fees.waive',
+    'fees.remind',
   ],
   reports: {
     title: 'Fees',
@@ -60,7 +61,7 @@ export const feesWebModule: WebModule = {
   },
   dashboardWidgets: [
     { id: 'fees-summary', component: FeesHomeWidget, permission: 'fees.view' },
-    { id: 'fees-reminders', component: RemindersHomeWidget, permission: 'fees.collect' },
+    { id: 'fees-reminders', component: RemindersHomeWidget, permission: 'fees.remind' },
   ],
   studentLinks: [
     { to: (enrolmentId) => `/fees/student/${enrolmentId}`, label: 'Fees', permission: 'fees.view' },

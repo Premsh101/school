@@ -24,6 +24,8 @@ import { audit } from '../../core/audit';
 import { assertBranch, branchScope, requirePermission, scopeSql } from '../../core/auth';
 import { AppError, intParam, notFound, parse } from '../../core/errors';
 import type { AppEnv, Ctx } from '../../env';
+import { staffOfUser } from '../../core/teachers';
+import type { z } from 'zod';
 import { runHrReport } from './reports';
 import {
   advanceInput,
@@ -382,10 +384,13 @@ function approveStatements(
   ];
 }
 
-routes.post('/leave/requests', requirePermission('hr.leave'), async (c) => {
+routes.post('/leave/requests', requirePermission('hr.leave'), async (c) =>
+  addLeave(c, parse(leaveRequestInput, await c.req.json())),
+);
+
+async function addLeave(c: Ctx, input: z.output<typeof leaveRequestInput>) {
   const db = c.env.DB;
   const user = c.get('user');
-  const input = parse(leaveRequestInput, await c.req.json());
   const staff = await loadStaff(c, input.staff_id);
   if (input.from_date > input.to_date)
     throw new AppError(400, 'The "from" date is after the "to" date. Swap them.', {
@@ -489,6 +494,97 @@ routes.post('/leave/requests', requirePermission('hr.leave'), async (c) => {
       approveStatements(c, { id, staff_id: staff.id, half_day: input.half_day ? 1 : 0 }, days, ''),
     );
   return c.json({ ok: true, id });
+}
+
+// ── My leave (a teacher's own) ──────────────────────────────────────────────
+
+async function myStaff(c: Ctx) {
+  const staff = await staffOfUser(c.env.DB, c.get('user').id);
+  if (!staff)
+    throw new AppError(
+      403,
+      'Your login is not linked to a staff member. Ask the admin to link it under Logins.',
+    );
+  return staff;
+}
+
+/** The person's own leave: types, balance for the session, and every request. */
+routes.get('/leave/mine', requirePermission('hr.leave.own'), async (c) => {
+  const db = c.env.DB;
+  const staff = await myStaff(c);
+  const sessionId = Number(c.req.query('session_id')) || 0;
+  const [types, requests, used] = await db.batch([
+    db.prepare(
+      'SELECT id, code, name, yearly_days, paid, active FROM leave_types WHERE active = 1 ORDER BY id',
+    ),
+    db
+      .prepare(
+        `${REQUEST_SELECT} WHERE r.staff_id = ? ORDER BY r.from_date DESC, r.id DESC LIMIT 100`,
+      )
+      .bind(staff.id),
+    db
+      .prepare(
+        `SELECT leave_type_id, SUM(units) AS n FROM leave_requests
+          WHERE staff_id = ? AND session_id = ? AND status = 'approved' GROUP BY leave_type_id`,
+      )
+      .bind(staff.id, sessionId),
+  ]);
+  const usedMap = new Map(
+    (used!.results as { leave_type_id: number; n: number }[]).map((r) => [r.leave_type_id, r.n]),
+  );
+  const typeRows = types!.results as LeaveType[];
+  return c.json({
+    staff,
+    types: typeRows,
+    requests: requests!.results as LeaveRequest[],
+    balance: typeRows.map((t) => ({
+      leave_type_id: t.id,
+      code: t.code,
+      quota_units: t.yearly_days * 2,
+      used_units: usedMap.get(t.id) ?? 0,
+    })),
+  });
+});
+
+/** Asks for leave. It waits for the office (management or the admin) to approve it. */
+routes.post('/leave/mine', requirePermission('hr.leave.own'), async (c) => {
+  const staff = await myStaff(c);
+  const body = (await c.req.json()) as Record<string, unknown>;
+  return addLeave(c, parse(leaveRequestInput, { ...body, staff_id: staff.id, approve: false }));
+});
+
+/** Takes back one's own request while it is still waiting. */
+routes.post('/leave/mine/:id/cancel', requirePermission('hr.leave.own'), async (c) => {
+  const db = c.env.DB;
+  const staff = await myStaff(c);
+  const request = await loadRequest(c, intParam(c.req.param('id'), 'Leave request'));
+  if (request.staff_id !== staff.id) throw notFound('Leave request');
+  if (request.status !== 'pending')
+    throw new AppError(
+      409,
+      `This leave is already ${request.status}. Ask the office to cancel approved leave.`,
+    );
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE leave_requests SET status = 'cancelled', decided_by_name = ?, decided_at = ?, decision_note = ?
+          WHERE id = ? AND status = 'pending'`,
+      )
+      .bind(
+        c.get('user').name,
+        new Date().toISOString(),
+        'Taken back by the staff member',
+        request.id,
+      ),
+    audit(c, {
+      action: 'cancel',
+      entity: 'leave_request',
+      entity_id: request.id,
+      branch_id: request.branch_id,
+      summary: `${staff.name} took back their leave request, ${request.from_date} to ${request.to_date}`,
+    }),
+  ]);
+  return c.json({ ok: true });
 });
 
 async function loadRequest(c: Ctx, id: number): Promise<LeaveRequest> {

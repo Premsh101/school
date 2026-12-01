@@ -22,7 +22,7 @@ staffRoutes.get('/staff', requirePermission('staff.view'), async (c) => {
     .bind(branchId)
     .all<StaffRow>();
   // Which login a person uses is for whoever manages logins; others see only that one is linked.
-  const showLogins = can(user.role, 'users.manage');
+  const showLogins = can(user.roles, 'users.manage');
   return c.json(
     results.map((r) => (showLogins ? r : { ...r, username: r.username ? '•••' : null })),
   );
@@ -41,6 +41,8 @@ const linkError = (e: unknown) => {
 staffRoutes.post('/staff', requirePermission('staff.edit'), async (c) => {
   const db = c.env.DB;
   const input = parse(staffInput, await c.req.json());
+  // Linking a login decides whose classes a teacher sees, so it is for the admin only.
+  if (!can(c.get('user').roles, 'users.manage')) input.user_id = null;
   assertBranch(c.get('user'), input.branch_id);
   const now = new Date().toISOString();
   try {
@@ -81,10 +83,11 @@ staffRoutes.put('/staff/:id', requirePermission('staff.edit'), async (c) => {
   const id = intParam(c.req.param('id'), 'Staff member');
   const input = parse(staffInput, await c.req.json());
   const existing = await db
-    .prepare('SELECT branch_id FROM staff WHERE id = ?')
+    .prepare('SELECT branch_id, user_id FROM staff WHERE id = ?')
     .bind(id)
-    .first<{ branch_id: number }>();
+    .first<{ branch_id: number; user_id: number | null }>();
   if (!existing) throw notFound('Staff member');
+  if (!can(c.get('user').roles, 'users.manage')) input.user_id = existing.user_id;
   assertBranch(c.get('user'), existing.branch_id);
   assertBranch(c.get('user'), input.branch_id);
   try {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { IMPORT_CHUNK } from './csv';
 import { isValidDate } from './dates';
-import { ROLES } from './permissions';
+import { EXTRA_ROLES, ROLES } from './permissions';
 
 const text = (max: number) => z.string().trim().max(max);
 const id = z.coerce.number().int().positive();
@@ -15,13 +15,26 @@ const phone = z
   .trim()
   .regex(/^[0-9+ -]{0,15}$/, 'Phone can only have digits');
 const password = z.string().min(8, 'Password must be at least 8 characters').max(100);
+/**
+ * A username as stored: lower case, and a mobile number written any way (+91 98765 43210,
+ * 098765-43210) as its ten digits, so teachers can sign in with their phone number.
+ */
+export function normalizeUsername(value: string): string {
+  const s = value.trim().toLowerCase();
+  const digits = s.replace(/[\s()+-]/g, '');
+  return /^(91|0)?[6-9]\d{9}$/.test(digits) ? digits.slice(-10) : s;
+}
+
 const username = z
   .string()
-  .trim()
-  .toLowerCase()
-  .regex(
-    /^[a-z0-9._@-]{3,60}$/,
-    'Username must be 3 to 60 letters or numbers; an email like name@sps.com is fine',
+  .transform(normalizeUsername)
+  .pipe(
+    z
+      .string()
+      .regex(
+        /^[a-z0-9._@-]{3,60}$/,
+        'Username must be 3 to 60 letters or numbers; an email like name@sps.com or a phone number is fine',
+      ),
   );
 
 export const branchInput = z.object({
@@ -38,7 +51,11 @@ export const branchInput = z.object({
 });
 
 export const loginInput = z.object({
-  username: z.string().trim().min(1, 'Enter your username'),
+  username: z
+    .string()
+    .trim()
+    .min(1, 'Enter your username or phone number')
+    .transform(normalizeUsername),
   password: z.string().min(1, 'Enter your password'),
   /** The school to work in. null = all schools (admin and management only). */
   branch_id: z.union([id, z.null()]),
@@ -55,6 +72,13 @@ export const userInput = z.object({
   username,
   name: text(80).min(1, 'Enter the name'),
   role: z.enum(ROLES),
+  /** Only for a teacher: 'accountant' lets them work the fee counter as well. */
+  extra_roles: z.array(z.enum(EXTRA_ROLES)).default([]),
+  /** The staff member this login belongs to; required for a teacher. */
+  staff_id: z
+    .union([id, z.null()])
+    .optional()
+    .transform((v) => v ?? null),
   branch_ids: z.array(id).default([]),
   active: z.boolean().default(true),
   /** Required when creating; when editing, leave empty to keep the current password. */
