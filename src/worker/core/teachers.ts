@@ -290,7 +290,10 @@ async function staffFor(c: Ctx, staffId: number) {
   return staff;
 }
 
-/** One teacher's classes: where they are class teacher, and the subjects they teach where. */
+/**
+ * One teacher's classes: where they are class teacher, and the subjects they teach where. Only
+ * classes of the staff member's current school (a teacher moved elsewhere starts afresh there).
+ */
 teacherRoutes.get('/teachers/staff/:id', requirePermission('staff.view'), async (c) => {
   const db = c.env.DB;
   const staff = await staffFor(c, intParam(c.req.param('id'), 'Staff member'));
@@ -301,16 +304,17 @@ teacherRoutes.get('/teachers/staff/:id', requirePermission('staff.view'), async 
       .prepare(
         `SELECT ct.section_id, ${label} AS label FROM class_teachers ct
            JOIN sections sec ON sec.id = ct.section_id JOIN classes cl ON cl.id = sec.class_id
-          WHERE ct.staff_id = ? AND ct.session_id = ? ORDER BY cl.sort_order, sec.name`,
+          WHERE ct.staff_id = ? AND ct.session_id = ? AND sec.branch_id = ? ORDER BY cl.sort_order, sec.name`,
       )
-      .bind(staff.id, sessionId),
+      .bind(staff.id, sessionId, staff.branch_id),
     db
       .prepare(
         `SELECT ts.section_id, ${label} AS label, ts.subject FROM teacher_subjects ts
            JOIN sections sec ON sec.id = ts.section_id JOIN classes cl ON cl.id = sec.class_id
-          WHERE ts.staff_id = ? AND ts.session_id = ? ORDER BY cl.sort_order, sec.name, ts.id`,
+          WHERE ts.staff_id = ? AND ts.session_id = ? AND sec.branch_id = ?
+          ORDER BY cl.sort_order, sec.name, ts.id`,
       )
-      .bind(staff.id, sessionId),
+      .bind(staff.id, sessionId, staff.branch_id),
   ]);
   return c.json<TeacherLoad>({
     staff: { id: staff.id, name: staff.name, branch_id: staff.branch_id },

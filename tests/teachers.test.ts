@@ -726,4 +726,11 @@ describe('subject teachers, set from the teacher', () => {
     ).toBe(403);
     expect((await teacher.get(`/teachers/staff/${staff.Nilima}?session_id=1`)).status).toBe(403);
   });
+
+  it('shows only the classes of the teacher’s current school', async () => {
+    // Virendra was moved to Kannauj earlier; his Kamalganj class is not listed any more.
+    const load = (await owner.get(`/teachers/staff/${staff.Virendra}?session_id=1`)).data;
+    expect(load.class_teacher_of).toEqual([]);
+    expect(load.subjects).toEqual([]);
+  });
 });
