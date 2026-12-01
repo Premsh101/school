@@ -55,10 +55,13 @@ Call, and the students with nothing due. **My leave**: balances, ask for leave, 
 
 ## My attendance, payslips and leave answers
 
+**My periods today** (on My class): the teacher's own periods, classes they cover for someone
+away (from Arrangements), and, when they are away, who takes their classes.
+
 **My attendance**: today's check-in, the month day by day with check-in and check-out times, and
 the session's holidays. **My payslips**: every payslip, tap to see and print. Admin and management
-approve or reject leave under Staff leave (a home tile shows how many wait); the teacher sees the
-answer in My leave. Rules for check-in are in `docs/modules/hr.md`.
+approve or reject leave under Staff leave, with an optional comment (a home tile shows how many
+wait); the teacher sees the answer and the comment in My leave. Rules for check-in are in `docs/modules/hr.md`.
 
 ## Not built yet
 

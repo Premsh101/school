@@ -28,6 +28,26 @@ export interface Period {
   starts: string;
   ends: string;
 }
+/** A teacher's own day: their periods, classes they cover for others, and theirs given away. */
+export interface MyDayPeriod {
+  period_id: number;
+  period: string;
+  starts: string;
+  ends: string;
+  class: string;
+  subject: string;
+  /** own: their class; extra: covering for someone away; given: someone covers theirs. */
+  kind: 'own' | 'extra' | 'given';
+  /** The absent teacher (extra) or the one covering (given), if any. */
+  other: string | null;
+}
+export interface MyTimetableDay {
+  date: string;
+  day_off: string | null;
+  away: boolean;
+  periods: MyDayPeriod[];
+}
+
 export interface Entry {
   id: number;
   weekday: number;

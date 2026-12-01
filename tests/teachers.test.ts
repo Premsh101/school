@@ -470,3 +470,76 @@ describe('a teacher’s own day: check in and out, attendance, holidays, payslip
     expect((await manager.post('/hr/me/check-in', {})).status).toBe(403);
   });
 });
+
+describe('a teacher’s periods today, and leave answered with a comment', () => {
+  it('shows own periods, a class to cover for someone away, and classes given away', async () => {
+    const tuesday = '2026-10-06';
+    const g = (await manager.get('/timetable/grid?branch_id=1&session_id=1')).data;
+    const P = (label: string) => g.periods.find((p: any) => p.label === label).id as number;
+    const put = (body: object) =>
+      manager.put('/timetable/entries', { branch_id: 1, session_id: 1, weekday: 0, ...body });
+    expect(
+      (await put({ period_id: P('I'), section_id: c1, subject: 'Maths', staff_id: staff.Virendra }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await put({ period_id: P('II'), section_id: c2, subject: 'Maths', staff_id: staff.Nilima }))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await manager.put('/hr/attendance', {
+          branch_id: 1,
+          date: tuesday,
+          marks: [{ staff_id: staff.Virendra, status: 'absent' }],
+        })
+      ).status,
+    ).toBe(200);
+    const arranged = await manager.put('/timetable/arrangements', {
+      branch_id: 1,
+      date: tuesday,
+      period_id: P('I'),
+      section_id: c1,
+      absent_staff_id: staff.Virendra,
+      substitute_staff_id: staff.Nilima,
+    });
+    expect(arranged.status, JSON.stringify(arranged.data)).toBe(200);
+    const mine = (await teacher.get(`/timetable/mine?date=${tuesday}`)).data;
+    expect(mine.away).toBe(false);
+    expect(mine.periods.map((p: any) => [p.period, p.class, p.kind, p.other])).toEqual([
+      ['I', 'Class 1', 'extra', 'Virendra'],
+      ['II', 'Class 2', 'own', null],
+    ]);
+    const his = (await both.get(`/timetable/mine?date=${tuesday}`)).data;
+    expect(his.away).toBe(true);
+    expect(his.periods.map((p: any) => [p.period, p.kind, p.other])).toEqual([
+      ['I', 'given', 'Nilima'],
+    ]);
+    expect((await teacher.get('/timetable/mine?date=2026-10-04')).data.day_off).toBe('Sunday');
+  });
+
+  it('gives the teacher the office’s comment on their leave', async () => {
+    const me = (await teacher.get('/hr/leave/mine?session_id=1')).data;
+    const sl = me.types.find((t: any) => t.code === 'SL');
+    const ask = await teacher.post('/hr/leave/mine', {
+      leave_type_id: sl.id,
+      from_date: '2027-02-02',
+      to_date: '2027-02-02',
+    });
+    expect(ask.status).toBe(200);
+    expect(
+      (
+        await manager.post(`/hr/leave/requests/${ask.data.id}/decide`, {
+          approve: false,
+          note: 'Exams that week',
+        })
+      ).status,
+    ).toBe(200);
+    const after = (await teacher.get('/hr/leave/mine?session_id=1')).data.requests;
+    expect(after.find((r: any) => r.id === ask.data.id)).toMatchObject({
+      status: 'rejected',
+      decision_note: 'Exams that week',
+      decided_by_name: 'Manager',
+    });
+  });
+});

@@ -29,6 +29,13 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-12-01 — Teacher features: gaps closed
+
+Checked the teacher features against the brief before going live. Added: a comment when leave is
+approved or rejected (the brief's "approve or reject with comment"), shown to the teacher in My
+leave; **My periods today** on My class, so a teacher sees the classes they must cover for an absent
+colleague (`GET /api/timetable/mine`, read only, the login's own staff member).
+
 ## 2026-12-01 — Check in and out, a teacher's own payslips and holidays
 
 Owner's request: teachers mark their arrival and leaving on the app, and see their payslips, leave

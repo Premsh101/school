@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ClassDay } from '../../shared/attendance';
 import type { MyTeaching } from '../../shared/teachers';
+import type { MyTimetableDay } from '../../shared/timetable';
 import { api, query } from '../app/api';
 import { useBoot } from '../app/boot';
 import { t } from '../app/i18n';
@@ -54,6 +55,62 @@ function TodayAttendance({ sectionId }: { sectionId: number }) {
         (d.marked ? <Badge tone="green">{t('Marked')}</Badge> : <Badge>{t('To do')}</Badge>)}
       <Icon name="chevron" />
     </Link>
+  );
+}
+
+/** Today's periods: own classes, extra classes to cover for someone away, and classes given away. */
+function MyDay() {
+  const boot = useBoot();
+  const day = useQuery({
+    queryKey: ['timetable', 'mine', boot.today],
+    queryFn: () => api.get<MyTimetableDay>(`/timetable/mine${query({ date: boot.today })}`),
+  });
+  const d = day.data;
+  if (!d || d.day_off) return null;
+  return (
+    <section className="stack">
+      <h2>{t('My periods today')}</h2>
+      {d.away && (
+        <p className="note info">{t('You are away today. The office arranges your classes.')}</p>
+      )}
+      {d.periods.length === 0 ? (
+        <p className="muted small" style={{ margin: 0 }}>
+          {t('No periods for you in the timetable today.')}
+        </p>
+      ) : (
+        <ul className="list">
+          {d.periods.map((p, i) => (
+            <li key={`${p.period_id}-${p.kind}-${i}`}>
+              <div className="item" style={{ cursor: 'default' }}>
+                <span className="period-no">{p.period}</span>
+                <span className="grow">
+                  <span className="title" style={{ display: 'block' }}>
+                    {p.class}
+                    {p.subject ? ` · ${p.subject}` : ''}
+                  </span>
+                  <span className="sub" style={{ display: 'block' }}>
+                    {[
+                      p.starts ? `${p.starts}${p.ends ? `–${p.ends}` : ''}` : '',
+                      p.kind === 'extra'
+                        ? t('Covering for {name}', { name: p.other ?? '' })
+                        : p.kind === 'given'
+                          ? p.other
+                            ? t('{name} takes this class', { name: p.other })
+                            : t('Not arranged yet')
+                          : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </span>
+                {p.kind === 'extra' && <Badge tone="red">{t('Extra')}</Badge>}
+                {p.kind === 'given' && <Badge tone="grey">{t('Away')}</Badge>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -127,6 +184,7 @@ export function MyClassPage() {
         }
       />
       {m?.staff && <CheckInCard />}
+      {m?.staff && boot.can('timetable.view') && boot.modules.timetable !== false && <MyDay />}
       <ErrorNote error={mine.error} />
       {mine.isPending ? (
         <Loading />

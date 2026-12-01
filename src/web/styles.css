@@ -2291,3 +2291,15 @@ button.tt-cell:focus-visible {
   display: grid;
   gap: 4px;
 }
+
+.period-no {
+  min-width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-weight: 700;
+  flex: none;
+}
