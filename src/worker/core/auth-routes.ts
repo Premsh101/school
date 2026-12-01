@@ -1,7 +1,12 @@
 import { Hono } from 'hono';
 import { todayIST } from '../../shared/dates';
 import { CORE_PERMISSIONS, can, seesAllBranches } from '../../shared/permissions';
-import { branchSwitchInput, loginInput, passwordChangeInput } from '../../shared/schemas';
+import {
+  branchSwitchInput,
+  loginInput,
+  normalizeUsername,
+  passwordChangeInput,
+} from '../../shared/schemas';
 import type { AcademicSession, Bootstrap, Branch, SchoolClass, Section } from '../../shared/types';
 import type { AppEnv, Ctx } from '../env';
 import { modules } from '../modules';
@@ -143,7 +148,10 @@ async function checkSchoolChoice(
 authRoutes.post('/auth/login', async (c) => {
   const db = c.env.DB;
   const input = parse(loginInput, await c.req.json());
-  const username = input.username.toLowerCase();
+  // A login made before phone sign-in may be named like 09876543210: that exact name wins, and
+  // otherwise a phone number typed any way finds its ten-digit login.
+  const typed = input.username.toLowerCase();
+  const username = normalizeUsername(input.username);
   const ip = c.req.header('cf-connecting-ip') ?? 'local';
   const now = Math.floor(Date.now() / 1000);
   const since = now - WINDOW_SECONDS;
@@ -162,8 +170,10 @@ authRoutes.post('/auth/login', async (c) => {
       .prepare('SELECT COUNT(*) AS n, MIN(at) AS first FROM login_attempts WHERE ip = ? AND at > ?')
       .bind(ip, since),
     db
-      .prepare('SELECT id, name, role, password_hash, active FROM users WHERE username = ?')
-      .bind(username),
+      .prepare(
+        'SELECT id, name, role, password_hash, active FROM users WHERE username IN (?1, ?2) ORDER BY username = ?1 DESC LIMIT 1',
+      )
+      .bind(typed, username),
   ]);
   const nameIpFails = byNameIp!.results[0] as { n: number; first: number | null };
   const nameFails = byName!.results[0] as { n: number; first: number | null };

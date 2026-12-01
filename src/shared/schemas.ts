@@ -51,11 +51,8 @@ export const branchInput = z.object({
 });
 
 export const loginInput = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(1, 'Enter your username or phone number')
-    .transform(normalizeUsername),
+  // Kept as typed: sign-in looks for the exact username first, then its phone-number form.
+  username: z.string().trim().min(1, 'Enter your username or phone number'),
   password: z.string().min(1, 'Enter your password'),
   /** The school to work in. null = all schools (admin and management only). */
   branch_id: z.union([id, z.null()]),

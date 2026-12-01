@@ -105,6 +105,22 @@ describe('teacher logins', () => {
     teacher = await signIn('9876511111', 'first-pass-1', 1);
   });
 
+  it('keeps working for a login made earlier with a phone-like username', async () => {
+    await addLogin(owner, {
+      username: 'old-login',
+      name: 'Old',
+      role: 'accountant',
+      password: 'old-pass-12',
+      branch_ids: [1],
+    });
+    // As if it had been saved before phone sign-in existed.
+    await env.DB.prepare(
+      "UPDATE users SET username = '09876599999' WHERE username = 'old-login'",
+    ).run();
+    const old = await signIn('09876599999', 'old-pass-12', 1);
+    expect((await old.get('/bootstrap')).data.user.name).toBe('Old');
+  });
+
   it('need a staff member, one login each, and only a teacher gets the accountant role too', async () => {
     const base = { name: 'X', password: 'first-pass-1' };
     expect((await owner.post('/users', { ...base, username: 'xx1', role: 'teacher' })).status).toBe(
