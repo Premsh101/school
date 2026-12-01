@@ -469,14 +469,29 @@ function AdvanceRow({ advance: a }: { advance: SalaryAdvance }) {
 /** A printable payslip. */
 export function PayslipPage() {
   const { id } = useParams();
-  const boot = useBoot();
   const slip = useQuery({
     queryKey: ['hr', 'payslip', id],
     queryFn: () => api.get<SalarySlip>(`/hr/salary/slips/${id}`),
   });
   if (slip.isPending) return <Loading />;
   if (slip.error) return <ErrorNote error={slip.error} />;
-  const s = slip.data;
+  return <PayslipView s={slip.data} back="/hr/salary" />;
+}
+
+/** A staff member's own payslip. */
+export function MyPayslipPage() {
+  const { id } = useParams();
+  const slip = useQuery({
+    queryKey: ['hr', 'my-payslip', id],
+    queryFn: () => api.get<SalarySlip>(`/hr/me/payslips/${id}`),
+  });
+  if (slip.isPending) return <Loading />;
+  if (slip.error) return <ErrorNote error={slip.error} />;
+  return <PayslipView s={slip.data} back="/hr/my-pay" />;
+}
+
+function PayslipView({ s, back }: { s: SalarySlip; back: string }) {
+  const boot = useBoot();
   const line = (label: string, value: string) => (
     <>
       <dt>{label}</dt>
@@ -485,7 +500,7 @@ export function PayslipPage() {
   );
   return (
     <div className="stack">
-      <PageHead title={t('Payslip')} back="/hr/salary">
+      <PageHead title={t('Payslip')} back={back}>
         <Button variant="primary" onClick={() => window.print()}>
           <Icon name="print" />
           {t('Print')}

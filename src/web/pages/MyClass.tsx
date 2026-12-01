@@ -9,6 +9,7 @@ import { t } from '../app/i18n';
 import { Icon } from '../components/icons';
 import { Badge, Empty, ErrorNote, Loading, PageHead, SelectField } from '../components/ui';
 import { ClassReminders } from '../modules/fees/Reminders';
+import { CheckInCard } from '../modules/hr/Me';
 
 export function useMyTeaching() {
   const boot = useBoot();
@@ -84,6 +85,24 @@ export function MyClassPage() {
           </Link>
         </li>
       )}
+      {boot.can('hr.me') && boot.modules.hr !== false && (
+        <>
+          <li>
+            <Link to="/hr/me" className="item">
+              <Icon name="calendar" />
+              <span className="grow title">{t('My attendance and holidays')}</span>
+              <Icon name="chevron" />
+            </Link>
+          </li>
+          <li>
+            <Link to="/hr/my-pay" className="item">
+              <Icon name="wallet" />
+              <span className="grow title">{t('My payslips')}</span>
+              <Icon name="chevron" />
+            </Link>
+          </li>
+        </>
+      )}
       {boot.can('hr.leave.own') && boot.modules.hr !== false && (
         <li>
           <Link to="/hr/my-leave" className="item">
@@ -107,6 +126,7 @@ export function MyClassPage() {
             : undefined
         }
       />
+      {m?.staff && <CheckInCard />}
       <ErrorNote error={mine.error} />
       {mine.isPending ? (
         <Loading />

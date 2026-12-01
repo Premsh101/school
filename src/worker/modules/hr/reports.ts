@@ -45,6 +45,34 @@ export async function runHrReport(
   });
 
   switch (report.id) {
+    case 'checkins': {
+      const { from, to } = monthRange(month);
+      // Times are stored in UTC; +330 minutes is India time.
+      const { results } = await db
+        .prepare(
+          `SELECT ci.date, s.name, s.designation, strftime('%H:%M', ci.in_at, '+330 minutes') AS in_time,
+                  strftime('%H:%M', ci.out_at, '+330 minutes') AS out_time,
+                  CASE WHEN ci.out_at IS NULL THEN NULL
+                       ELSE ROUND((julianday(ci.out_at) - julianday(ci.in_at)) * 24, 1) END AS hours
+             FROM staff_checkins ci JOIN staff s ON s.id = ci.staff_id
+            WHERE ci.date BETWEEN ?1 AND ?2 AND (?3 IS NULL OR s.branch_id = ?3) ${scope}
+            ORDER BY ci.date DESC, ci.in_at LIMIT 3001`,
+        )
+        .bind(from, to, branchId)
+        .all<Row>();
+      return done(
+        month,
+        [
+          col('date', 'Date', 'date'),
+          col('name', 'Staff member'),
+          col('designation', 'Post'),
+          col('in_time', 'Checked in'),
+          col('out_time', 'Checked out'),
+          col('hours', 'Hours', 'number'),
+        ],
+        results,
+      );
+    }
     case 'register': {
       // The month as a grid, like the paper register: one row per person, one column per day.
       const { from, to } = monthRange(month);

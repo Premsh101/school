@@ -381,3 +381,76 @@ describe('a teacher’s own leave', () => {
     expect((await teacher.get('/hr/salary/sheet?month=2026-11')).status).toBe(403);
   });
 });
+
+describe('a teacher’s own day: check in and out, attendance, holidays, payslips', () => {
+  it('checks in once and out once, which marks the day present', async () => {
+    if (isSunday(today)) {
+      expect((await teacher.post('/hr/me/check-in', {})).status).toBe(400);
+      return;
+    }
+    expect((await teacher.post('/hr/me/check-out', {})).status).toBe(400); // not checked in
+    const inn = await teacher.post('/hr/me/check-in', {});
+    expect(inn.status, JSON.stringify(inn.data)).toBe(200);
+    const again = await teacher.post('/hr/me/check-in', {});
+    expect(again.status).toBe(409);
+    expect(again.data.error).toMatch(/already checked in today at/);
+    expect((await teacher.post('/hr/me/check-out', {})).status).toBe(200);
+    expect((await teacher.post('/hr/me/check-out', {})).status).toBe(409);
+    const me = (await teacher.get('/hr/me')).data;
+    expect(me.today).toMatchObject({ date: today, status: 'present', day_off: null });
+    expect(me.today.in_at).toBeTruthy();
+    expect(me.today.out_at).toBeTruthy();
+    // The office sees the times beside the name, and in the check-in report.
+    const day = (await manager.get(`/hr/attendance?branch_id=1&date=${today}`)).data;
+    expect(day.rows.find((r: any) => r.name === 'Nilima')).toMatchObject({ status: 'present' });
+    expect(day.rows.find((r: any) => r.name === 'Nilima').in_at).toBeTruthy();
+    const r = (await manager.get(`/hr/reports/checkins?month=${today.slice(0, 7)}`)).data;
+    expect(r.rows.map((x: any) => x.name)).toEqual(['Nilima']);
+    expect(r.rows[0].in_time).toMatch(/^\d\d:\d\d$/);
+  });
+
+  it('shows the month and the school’s holidays', async () => {
+    expect(
+      (
+        await manager.post('/hr/holidays', {
+          branch_ids: [1],
+          date: '2027-01-26',
+          name: 'Republic Day',
+        })
+      ).status,
+    ).toBe(200);
+    const me = (await teacher.get(`/hr/me?month=${today.slice(0, 7)}`)).data;
+    expect(me.staff.name).toBe('Nilima');
+    expect(me.days[0].date).toBe(today);
+    expect(me.holidays).toEqual(
+      expect.arrayContaining([{ date: '2027-01-26', name: 'Republic Day' }]),
+    );
+  });
+
+  it('shows only their own payslips', async () => {
+    const prev = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
+    for (const id of [staff.Nilima, staff.Farhat])
+      expect((await owner.put(`/hr/salary/staff/${id}`, { monthly_salary: 20000 })).status).toBe(
+        200,
+      );
+    const pay = (id: number) =>
+      owner.post('/hr/salary/slips', { staff_id: id, month: prev, paid_date: today, mode: 'cash' });
+    const mine = await pay(staff.Nilima!);
+    expect(mine.status, JSON.stringify(mine.data)).toBe(200);
+    const other = await pay(staff.Farhat!);
+    expect(other.status).toBe(200);
+    const list = (await teacher.get('/hr/me/payslips')).data;
+    expect(list.map((s: any) => [s.id, s.month])).toEqual([[mine.data.id, prev]]);
+    expect((await teacher.get(`/hr/me/payslips/${mine.data.id}`)).data).toMatchObject({
+      staff_name: 'Nilima',
+      monthly_salary: 20000,
+    });
+    expect((await teacher.get(`/hr/me/payslips/${other.data.id}`)).status).toBe(404);
+    expect((await teacher.get(`/hr/salary/slips/${mine.data.id}`)).status).toBe(403);
+  });
+
+  it('is for logins linked to a staff member', async () => {
+    expect((await manager.get('/hr/me')).status).toBe(403);
+    expect((await manager.post('/hr/me/check-in', {})).status).toBe(403);
+  });
+});

@@ -12,6 +12,7 @@ import { Kpi } from '../components/dash';
 import { Icon } from '../components/icons';
 import { ErrorNote, useToast } from '../components/ui';
 import { webModules } from '../modules';
+import { CheckInCard } from '../modules/hr/Me';
 import { useMyTeaching } from './MyClass';
 
 const count = (n: number) => n.toLocaleString('en-IN');
@@ -95,6 +96,12 @@ export function HomePage() {
             },
           )}
         </p>
+      )}
+      {boot.user.roles.includes('teacher') && (
+        <div className="stack" style={{ margin: '14px 0' }}>
+          <CheckInCard />
+          <MyClassCard />
+        </div>
       )}
       <ErrorNote error={home.error} />
 
@@ -200,7 +207,6 @@ export function HomePage() {
         </div>
       )}
 
-      {boot.user.roles.includes('teacher') && <MyClassCard />}
       <ShortcutGrid />
     </div>
   );
@@ -212,26 +218,26 @@ function MyClassCard() {
   const m = mine.data;
   if (!m) return null;
   return (
-    <section style={{ marginTop: 22 }}>
-      <Link to="/my-class" className="card item">
-        <span className="kpi-icon">
+    <ul className="list">
+      <li>
+        <Link to="/my-class" className="item">
           <Icon name="students" />
-        </span>
-        <span className="grow">
-          <span className="title" style={{ display: 'block' }}>
-            {m.classes.length
-              ? t('My class: {name}', { name: m.classes.map((c) => c.label).join(', ') })
-              : t('My class')}
+          <span className="grow">
+            <span className="title" style={{ display: 'block' }}>
+              {m.classes.length
+                ? t('My class: {name}', { name: m.classes.map((c) => c.label).join(', ') })
+                : t('My class')}
+            </span>
+            <span className="sub" style={{ display: 'block', whiteSpace: 'normal' }}>
+              {!m.staff
+                ? t('Your login is not linked to a staff member yet. Ask the admin.')
+                : t('Attendance, marks, fee reminders, timetable and leave')}
+            </span>
           </span>
-          <span className="sub" style={{ display: 'block', whiteSpace: 'normal' }}>
-            {!m.staff
-              ? t('Your login is not linked to a staff member yet. Ask the admin.')
-              : t('Attendance, marks, fee reminders, timetable and leave')}
-          </span>
-        </span>
-        <Icon name="chevron" />
-      </Link>
-    </section>
+          <Icon name="chevron" />
+        </Link>
+      </li>
+    </ul>
   );
 }
 
