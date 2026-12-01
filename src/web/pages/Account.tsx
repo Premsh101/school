@@ -56,7 +56,7 @@ export function AccountPage() {
           <dt>{t('Username')}</dt>
           <dd>{boot.user.username}</dd>
           <dt>{t('Role')}</dt>
-          <dd>{t(ROLE_LABELS[boot.user.role])}</dd>
+          <dd>{boot.user.roles.map((r) => t(ROLE_LABELS[r])).join(' + ')}</dd>
           <dt>{t('Working in')}</dt>
           <dd>{boot.currentBranch?.name ?? t('All schools')}</dd>
           <dt>{t('Schools')}</dt>

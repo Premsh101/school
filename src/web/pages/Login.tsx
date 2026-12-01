@@ -82,12 +82,12 @@ export function LoginPage({
           ]}
         />
         <TextField
-          label={t('Username')}
+          label={t('Username or phone number')}
+          hint={t('Teachers: your phone number')}
           value={username}
           onChange={setUsername}
           autoComplete="username"
           autoCapitalize="none"
-          inputMode="email"
           required
         />
         <TextField

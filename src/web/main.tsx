@@ -13,6 +13,8 @@ import { AuditPage } from './pages/Audit';
 import { BackupPage, UnfinishedRestorePage } from './pages/Backup';
 import { BranchesPage } from './pages/Branches';
 import { ClassesPage } from './pages/Classes';
+import { ClassTeachersPage } from './pages/ClassTeachers';
+import { MyClassPage } from './pages/MyClass';
 import { HomePage, MorePage } from './pages/Home';
 import { ImportPage } from './pages/Import';
 import { LoginPage, NewPasswordPage } from './pages/Login';
@@ -91,7 +93,9 @@ function App() {
           <Route path="students/:id" element={page('students.view', <StudentDetailPage />)} />
           <Route path="students/:id/edit" element={page('students.edit', <StudentFormPage />)} />
           <Route path="promotion" element={page('students.promote', <PromotionPage />)} />
-          <Route path="reports" element={page('students.view', <ReportsPage />)} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="my-class" element={page('teaching.mine', <MyClassPage />)} />
+          <Route path="class-teachers" element={page('staff.edit', <ClassTeachersPage />)} />
           <Route path="staff" element={page('staff.view', <StaffPage />)} />
           <Route path="classes" element={page('structure.edit', <ClassesPage />)} />
           <Route path="users" element={page('users.manage', <UsersPage />)} />

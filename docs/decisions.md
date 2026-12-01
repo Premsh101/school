@@ -29,6 +29,30 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-12-01 — Teacher logins
+
+Owner's request: teachers sign in with their phone number (first password from the admin, who can
+reset it); the admin assigns classes and class teachers; a teacher may also be given the accountant
+role; the class teacher sees the class's fee dues and reminds parents on WhatsApp and by phone.
+
+- **Roles stay in code.** A fourth role, `teacher`, and a new column `users.extra_roles` for a role
+  on top (only accountant, only for a teacher). `can()` takes the list of roles.
+- **Scope by permission source.** A permission held only through the teacher role is limited to the
+  teacher's classes (class teacher, or subject teacher for marks); the same permission from another
+  role keeps that role's reach. So a teacher-accountant collects fees in the whole school but marks
+  attendance only for their own class. One helper, `sectionLimit()`, used by attendance, marks and
+  fee reminders; tests cover each.
+- **Class and subject teachers are set per session**, explicitly (More → Class teachers), not read
+  from the timetable, which may be incomplete; the timetable stays the place for periods.
+- **Teachers mark attendance for today only** (the brief's "lock after a set time; principal can
+  edit"): earlier days are for management and the admin.
+- **Phone numbers as usernames** are stored as ten digits and read the same way at sign-in, however
+  they are typed.
+- Only the admin links a login to a staff member (management could otherwise hand a teacher's classes
+  to another login).
+- Reports open for anyone with at least one report group (a teacher sees attendance reports of their
+  own classes).
+
 ## 2026-12-01 — Fee reminders on WhatsApp and by phone
 
 Owner's request: WhatsApp reminders 2 days before, on the day and 2 days after the fee date, and

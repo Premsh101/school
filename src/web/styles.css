@@ -2260,3 +2260,34 @@ button.tt-cell:focus-visible {
 .report-card .marks-table td {
   padding: 8px 6px;
 }
+
+/* Class teachers: subject rows */
+.subject-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 44px;
+  gap: 8px;
+  align-items: end;
+}
+.subject-row .btn {
+  min-height: 44px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.plain-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}

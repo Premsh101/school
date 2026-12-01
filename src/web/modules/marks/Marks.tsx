@@ -482,38 +482,47 @@ export function ExamSectionPage() {
         <>
           <section className="stack no-print">
             <h2>{t('Enter marks')}</h2>
+            {s.my_papers !== null && s.my_papers.length < s.papers.length && (
+              <p className="muted small" style={{ margin: 0 }}>
+                {s.my_papers.length
+                  ? t('You can enter marks for the subjects you teach in this class.')
+                  : t('You do not teach a subject in this class, so you can only see its marks.')}
+              </p>
+            )}
             <ul className="list">
-              {s.papers.map((p) => {
-                const n = entered(p.id);
-                return (
-                  <li key={p.id}>
-                    <Link
-                      to={`/marks/exam/${id}/section/${sectionId}/paper/${p.id}`}
-                      className="item"
-                    >
-                      <span className="grow">
-                        <span className="title" style={{ display: 'block' }}>
-                          {p.subject}
+              {s.papers
+                .filter((p) => s.my_papers === null || s.my_papers.includes(p.id))
+                .map((p) => {
+                  const n = entered(p.id);
+                  return (
+                    <li key={p.id}>
+                      <Link
+                        to={`/marks/exam/${id}/section/${sectionId}/paper/${p.id}`}
+                        className="item"
+                      >
+                        <span className="grow">
+                          <span className="title" style={{ display: 'block' }}>
+                            {p.subject}
+                          </span>
+                          <span className="sub" style={{ display: 'block' }}>
+                            {t('Full marks {max} · pass {pass}', {
+                              max: p.max_marks,
+                              pass: p.pass_marks,
+                            })}
+                          </span>
                         </span>
-                        <span className="sub" style={{ display: 'block' }}>
-                          {t('Full marks {max} · pass {pass}', {
-                            max: p.max_marks,
-                            pass: p.pass_marks,
-                          })}
-                        </span>
-                      </span>
-                      {n >= s.students.length ? (
-                        <Badge tone="green">{t('Done')}</Badge>
-                      ) : (
-                        <Badge tone={n ? 'grey' : undefined}>
-                          {t('{n} of {all}', { n, all: s.students.length })}
-                        </Badge>
-                      )}
-                      <Icon name="chevron" />
-                    </Link>
-                  </li>
-                );
-              })}
+                        {n >= s.students.length ? (
+                          <Badge tone="green">{t('Done')}</Badge>
+                        ) : (
+                          <Badge tone={n ? 'grey' : undefined}>
+                            {t('{n} of {all}', { n, all: s.students.length })}
+                          </Badge>
+                        )}
+                        <Icon name="chevron" />
+                      </Link>
+                    </li>
+                  );
+                })}
             </ul>
           </section>
           {anyMarks && (

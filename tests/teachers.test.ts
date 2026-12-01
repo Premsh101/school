@@ -249,6 +249,25 @@ describe('a teacher works only in their own classes', () => {
     expect((await save(c2, today)).status).toBe(403);
     expect((await save(c1, addDays(today, -1))).status).toBe(403);
     if (!isSunday(today)) expect((await save(c1, today)).status).toBe(200);
+    // Class teacher of Class 2 A in an older session does not make it hers today.
+    const old = await env.DB.prepare(
+      "INSERT INTO academic_sessions (name, start_year, start_month, is_current, created_at) VALUES ('2025-26', 2025, 4, 0, '') RETURNING id",
+    ).first<{ id: number }>();
+    await env.DB.prepare(
+      'INSERT INTO class_teachers (session_id, section_id, staff_id) VALUES (?, ?, ?)',
+    )
+      .bind(old!.id, c2, staff.Nilima)
+      .run();
+    expect(
+      (
+        await teacher.put('/attendance/day', {
+          session_id: old!.id,
+          section_id: c2,
+          date: today,
+          marks: [],
+        })
+      ).status,
+    ).toBe(403);
     // The office still corrects any day.
     const day = isSunday(addDays(today, -1)) ? addDays(today, -2) : addDays(today, -1);
     expect(

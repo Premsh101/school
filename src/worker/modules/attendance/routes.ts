@@ -150,10 +150,14 @@ routes.put('/day', requirePermission('attendance.mark'), async (c) => {
   const off = await dayOffName(db, section.branch_id, input.date);
   if (off) throw new AppError(400, `${off} is a day off, so there is no attendance to mark.`);
   const session = await db
-    .prepare('SELECT id FROM academic_sessions WHERE id = ?')
+    .prepare('SELECT id, is_current FROM academic_sessions WHERE id = ?')
     .bind(input.session_id)
-    .first();
+    .first<{ id: number; is_current: number }>();
   if (!session) throw notFound('Session');
+  // A teacher's classes are those of the current session (an old session's class may be someone
+  // else's now).
+  if (limit !== null && !session.is_current)
+    throw new AppError(403, 'Teachers mark attendance in the current session only.');
   const now = new Date().toISOString();
   const dayId = `(SELECT id FROM att_days WHERE section_id = ?1 AND date = ?2)`;
   await db.batch([

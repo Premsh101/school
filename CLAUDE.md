@@ -15,6 +15,7 @@ It grows module by module:
 | Phase | Module | Status |
 | --- | --- | --- |
 | 0 | Core: sign-in, roles, branches, sessions, classes, students, staff, settings, audit log | built (v1 backup import and photos pending, see docs/decisions.md) |
+| 0b | Teacher logins (phone number), class and subject teachers, My class (see docs/modules/teachers.md) | built |
 | 1 | Fees: rate chart, per-fee discounts, collection, receipts, dashboard, reports | built (v1 backup import pending, see docs/modules/fees.md) |
 | 2a | Staff: attendance, holidays, leave, salary and payslips (module `hr`, see docs/modules/hr.md) | built |
 | 2b | Student attendance (module `attendance`, see docs/modules/attendance.md) | built |
@@ -158,8 +159,12 @@ Every module exports a manifest so the shell can show it without hard-coding:
     student attendance, timetable, exams and marks.
     Salaries are for the admin only.
   - **Accountant**: fees in their assigned school(s); can look students up but not edit them.
-  - Later phases (attendance, lectures, leave) may add teacher and staff roles; roles are
-    checked in code, so adding one needs no table rebuild.
+  - **Teacher** (owner's request, 2026-12-01): signs in with their phone number; linked to a staff
+    member. Their own classes only: attendance (today), marks (class teacher: every subject; subject
+    teacher: their subject), fee reminders of the class they are class teacher of, own leave, timetable.
+    A teacher may also be given the accountant role (`users.extra_roles`). The admin sets class and
+    subject teachers per session under Class teachers. See `docs/modules/teachers.md`.
+  - Roles are checked in code, so adding one needs no table rebuild.
 - Every API route checks permission **and** branch scope on the server.
 - Rate-limit failed sign-ins.
 

@@ -30,13 +30,13 @@ import {
 } from '../../components/ui';
 
 type Tab = 'requests' | 'balances' | 'types';
-const STATUS_TONE: Record<LeaveStatus, 'green' | 'red' | 'grey' | undefined> = {
+export const STATUS_TONE: Record<LeaveStatus, 'green' | 'red' | 'grey' | undefined> = {
   pending: undefined,
   approved: 'green',
   rejected: 'red',
   cancelled: 'grey',
 };
-const STATUS_LABEL: Record<LeaveStatus, string> = {
+export const STATUS_LABEL: Record<LeaveStatus, string> = {
   pending: 'Waiting',
   approved: 'Approved',
   rejected: 'Rejected',

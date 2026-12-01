@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { Role } from '../../shared/permissions';
 import type { ReportDef } from '../../shared/reports';
 import { attendanceWebModule } from './attendance';
 import { feesWebModule } from './fees';
@@ -23,7 +24,9 @@ export interface WebModule {
     label: string;
     icon: string;
     permission?: string;
-    group?: 'main' | 'school' | 'admin';
+    group?: 'main' | 'school' | 'admin' | 'me';
+    /** Shown only to people with one of these roles (e.g. a teacher's own pages). */
+    roles?: Role[];
   }[];
   permissions: string[];
   /** Links shown beside each year on a student's page, e.g. to that year's fees. */

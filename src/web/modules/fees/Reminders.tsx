@@ -127,7 +127,7 @@ export function RemindersPage() {
   );
 }
 
-function ReminderItem({
+export function ReminderItem({
   row: r,
   list,
   onCall,
@@ -163,8 +163,17 @@ function ReminderItem({
   const last = r.done[0];
   return (
     <li className={`remind-item ${r.done.length ? 'done' : ''}`}>
-      <Link to={`/fees/student/${r.enrolment_id}`} className="who">
-        <strong>{r.name}</strong>
+      <Link
+        to={boot.can('fees.view') ? `/fees/student/${r.enrolment_id}` : '#'}
+        className="who"
+        onClick={(e) => {
+          if (!boot.can('fees.view')) e.preventDefault();
+        }}
+      >
+        <strong>
+          {r.roll_no ? `${r.roll_no}. ` : ''}
+          {r.name}
+        </strong>
         <span className="sub">
           {[
             r.class_label,
@@ -223,7 +232,7 @@ function ReminderItem({
 }
 
 /** Opens with the phone call: afterwards, note what the parent said. */
-function CallSheet({ row, onClose }: { row: ReminderRow; onClose: () => void }) {
+export function CallSheet({ row, onClose }: { row: ReminderRow; onClose: () => void }) {
   const boot = useBoot();
   const client = useQueryClient();
   const toast = useToast();
@@ -303,6 +312,65 @@ export function RemindersHomeWidget() {
         })}
         to="/fees/reminders"
       />
+    </div>
+  );
+}
+
+/** A class teacher's whole class: who owes, with WhatsApp and call buttons, and who is paid up. */
+export function ClassReminders({ sectionId }: { sectionId: number }) {
+  const boot = useBoot();
+  const [calling, setCalling] = useState<ReminderRow | null>(null);
+  const params = { session_id: boot.session?.id, section_id: sectionId, everyone: 1 };
+  const list = useQuery({
+    queryKey: ['fees', 'reminders', params],
+    queryFn: () => api.get<ReminderList>(`/fees/reminders${query(params)}`),
+    enabled: !!boot.session,
+  });
+  const d = list.data;
+  if (list.error) return <ErrorNote error={list.error} />;
+  if (!d) return <Loading />;
+  const owing = d.rows.filter((r) => r.overdue > 0);
+  const paid = d.rows.filter((r) => r.overdue <= 0);
+  return (
+    <div className="stack">
+      <div className="row">
+        <h2 className="grow">{t('Fees due')}</h2>
+        <Badge tone={d.total && d.reminded >= d.total ? 'green' : undefined}>
+          {t('{n} of {all} reminded', { n: d.reminded, all: d.total })}
+        </Badge>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        {t('{round} · {month}', {
+          round: t(STAGE_LABELS[d.round.stage]),
+          month: monthLabel(d.round.month),
+        })}
+        {' · '}
+        {t(ROUND_HELP[d.round.stage]!, { date: formatDate(d.round.due_date) })}
+      </p>
+      {owing.length === 0 ? (
+        <Empty icon="collect">{t('Nobody in this class owes fees right now.')}</Empty>
+      ) : (
+        <ul className="remind-list">
+          {owing.map((r) => (
+            <ReminderItem key={r.enrolment_id} row={r} list={d} onCall={() => setCalling(r)} />
+          ))}
+        </ul>
+      )}
+      {paid.length > 0 && (
+        <details className="card">
+          <summary>{t('{n} students with nothing due', { n: paid.length })}</summary>
+          <ul className="plain-list">
+            {paid.map((r) => (
+              <li key={r.enrolment_id}>
+                {r.roll_no ? `${r.roll_no}. ` : ''}
+                {r.name}
+                {r.father_name ? <span className="muted"> · {r.father_name}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {calling && <CallSheet row={calling} onClose={() => setCalling(null)} />}
     </div>
   );
 }
