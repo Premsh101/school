@@ -71,7 +71,7 @@ routes.get('/overview', requirePermission('attendance.view'), async (c) => {
   const branchId = branchOf(c, q.branch_id);
   const date = q.date && isValidDate(q.date) ? q.date : todayIST();
   const sessionId = Number(q.session_id) || 0;
-  const limit = await sectionLimit(c, 'attendance.view', sessionId);
+  const limit = await sectionLimit(c, 'attendance.view', sessionId, 'teach');
   const { results } = await db
     .prepare(
       `SELECT sec.id AS section_id, sec.class_id, ${sectionLabel} AS label,
@@ -100,7 +100,7 @@ routes.get('/day', requirePermission('attendance.view'), async (c) => {
   const section = await loadSection(c, Number(q.section_id) || 0);
   const date = q.date && isValidDate(q.date) ? q.date : todayIST();
   const sessionId = Number(q.session_id) || 0;
-  assertSection(await sectionLimit(c, 'attendance.view', sessionId), section.id);
+  assertSection(await sectionLimit(c, 'attendance.view', sessionId, 'teach'), section.id);
   const [day, students] = await db.batch([
     db
       .prepare('SELECT id, marked_by_name FROM att_days WHERE section_id = ? AND date = ?')
@@ -134,7 +134,7 @@ routes.put('/day', requirePermission('attendance.mark'), async (c) => {
   const user = c.get('user');
   const input = parse(dayInput, await c.req.json());
   const section = await loadSection(c, input.section_id);
-  const limit = await sectionLimit(c, 'attendance.mark', input.session_id);
+  const limit = await sectionLimit(c, 'attendance.mark', input.session_id, 'teach');
   assertSection(limit, section.id);
   // A teacher marks the day itself; an earlier day is corrected by management or the admin.
   if (limit !== null && input.date !== todayIST())
@@ -202,7 +202,7 @@ routes.get('/today', requirePermission('attendance.view'), async (c) => {
   const user = c.get('user');
   const today = todayIST();
   const sessionId = Number(c.req.query('session_id')) || 0;
-  const limit = await sectionLimit(c, 'attendance.view', sessionId);
+  const limit = await sectionLimit(c, 'attendance.view', sessionId, 'teach');
   const row = await c.env.DB.prepare(
     `SELECT COUNT(*) AS sections, SUM(marked) AS marked, SUM(CASE WHEN marked THEN students ELSE 0 END) AS students,
             SUM(absent) AS absent, SUM(half) AS half, SUM(leave_) AS leave
@@ -262,7 +262,7 @@ routes.get('/reports/:name', async (c) => {
   const branchId = Number(q.branch_id) || null;
   if (branchId) assertBranch(user, branchId);
   // A teacher's reports cover their own classes only.
-  const limit = await sectionLimit(c, report.permission, sessionId);
+  const limit = await sectionLimit(c, report.permission, sessionId, 'teach');
   const classId = Number(q.class_id) || null;
   const sectionId = Number(q.section_id) || null;
   const from = q.from && isValidDate(q.from) ? q.from : null;

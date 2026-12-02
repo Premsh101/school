@@ -359,7 +359,11 @@ export function ClassReminders({ sectionId }: { sectionId: number }) {
       )}
       {paid.length > 0 && (
         <details className="card">
-          <summary>{t('{n} students with nothing late', { n: paid.length })}</summary>
+          <summary>
+            {paid.length === 1
+              ? t('1 student with nothing late')
+              : t('{n} students with nothing late', { n: paid.length })}
+          </summary>
           <ul className="plain-list">
             {paid.map((r) => (
               <li key={r.enrolment_id}>

@@ -256,29 +256,32 @@ describe('class and subject teachers', () => {
 });
 
 describe('a teacher works only in their own classes', () => {
-  it('attendance: their class only, and today only', async () => {
+  it('attendance: the classes they teach only, and today only', async () => {
+    // Class teacher of Class 1 A, subject teacher (Maths) in Class 2 A, nothing in Class 3 A.
     const o = (await teacher.get('/attendance/overview?branch_id=1&session_id=1')).data;
-    expect(o.sections.map((s: any) => s.label)).toEqual(['Class 1 A']);
-    expect((await teacher.get(`/attendance/day?session_id=1&section_id=${c2}`)).status).toBe(403);
+    expect(o.sections.map((s: any) => s.label)).toEqual(['Class 1 A', 'Class 2 A']);
+    expect((await teacher.get(`/attendance/day?session_id=1&section_id=${c2}`)).status).toBe(200);
+    expect((await teacher.get(`/attendance/day?session_id=1&section_id=${c3}`)).status).toBe(403);
     const save = (section: number, date: string) =>
       teacher.put('/attendance/day', { session_id: 1, section_id: section, date, marks: [] });
-    expect((await save(c2, today)).status).toBe(403);
+    expect((await save(c3, today)).status).toBe(403);
+    if (!isSunday(today)) expect((await save(c2, today)).status).toBe(200);
     expect((await save(c1, addDays(today, -1))).status).toBe(403);
     if (!isSunday(today)) expect((await save(c1, today)).status).toBe(200);
-    // Class teacher of Class 2 A in an older session does not make it hers today.
+    // Class teacher of Class 3 A in an older session does not make it hers today.
     const old = await env.DB.prepare(
       "INSERT INTO academic_sessions (name, start_year, start_month, is_current, created_at) VALUES ('2025-26', 2025, 4, 0, '') RETURNING id",
     ).first<{ id: number }>();
     await env.DB.prepare(
       'INSERT INTO class_teachers (session_id, section_id, staff_id) VALUES (?, ?, ?)',
     )
-      .bind(old!.id, c2, staff.Nilima)
+      .bind(old!.id, c3, staff.Nilima)
       .run();
     expect(
       (
         await teacher.put('/attendance/day', {
           session_id: old!.id,
-          section_id: c2,
+          section_id: c3,
           date: today,
           marks: [],
         })
@@ -297,7 +300,7 @@ describe('a teacher works only in their own classes', () => {
       ).status,
     ).toBe(200);
     const r = (await teacher.get('/attendance/reports/percent?session_id=1')).data;
-    expect(r.rows.map((x: any) => x.name)).toEqual(['Asha', 'Bala']);
+    expect(r.rows.map((x: any) => x.name)).toEqual(['Asha', 'Bala', 'Dev']);
   });
 
   it('marks: their classes; only the subjects they teach, all subjects of their own class', async () => {
@@ -668,5 +671,66 @@ describe('fixes from the review', () => {
       [],
     );
     expect((await both.get('/teachers/mine?session_id=1')).data.classes).toEqual([]);
+  });
+});
+
+describe('subject teachers, set from the teacher', () => {
+  it('lists a teacher’s classes and sets their subjects in one go', async () => {
+    const load = (await manager.get(`/teachers/staff/${staff.Nilima}?session_id=1`)).data;
+    expect(load.class_teacher_of.map((x: any) => x.label)).toEqual(['Class 1 A']);
+    expect(load.subjects.map((x: any) => [x.label, x.subject])).toEqual([['Class 2 A', 'Maths']]);
+    // Hindi in Class 1 A was Farhat's: it moves to Nilima. Science in Class 3 A is new.
+    const res = await manager.put(`/teachers/staff/${staff.Nilima}/subjects`, {
+      session_id: 1,
+      subjects: [
+        { section_id: c2, subject: 'Maths' },
+        { section_id: c3, subject: 'Science' },
+        { section_id: c1, subject: 'Hindi' },
+      ],
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const after = (await manager.get(`/teachers/staff/${staff.Nilima}?session_id=1`)).data;
+    expect(after.subjects.map((x: any) => [x.label, x.subject]).sort()).toEqual([
+      ['Class 1 A', 'Hindi'],
+      ['Class 2 A', 'Maths'],
+      ['Class 3 A', 'Science'],
+    ]);
+    expect(
+      (await manager.get(`/teachers/staff/${staff.Farhat}?session_id=1`)).data.subjects,
+    ).toEqual([]);
+    // Now she may mark Class 3 A too.
+    const o = (await teacher.get('/attendance/overview?branch_id=1&session_id=1')).data;
+    expect(o.sections.map((s: any) => s.label)).toContain('Class 3 A');
+  });
+
+  it('refuses a class twice with one subject, a class of another school, and teachers', async () => {
+    const put = (subjects: object[]) =>
+      manager.put(`/teachers/staff/${staff.Nilima}/subjects`, { session_id: 1, subjects });
+    expect(
+      (
+        await put([
+          { section_id: c2, subject: 'Maths' },
+          { section_id: c2, subject: 'maths' },
+        ])
+      ).status,
+    ).toBe(400);
+    const knj = await sectionId(2, 4);
+    expect((await put([{ section_id: knj, subject: 'Maths' }])).status).toBe(400);
+    expect(
+      (
+        await teacher.put(`/teachers/staff/${staff.Nilima}/subjects`, {
+          session_id: 1,
+          subjects: [],
+        })
+      ).status,
+    ).toBe(403);
+    expect((await teacher.get(`/teachers/staff/${staff.Nilima}?session_id=1`)).status).toBe(403);
+  });
+
+  it('shows only the classes of the teacher’s current school', async () => {
+    // Virendra was moved to Kannauj earlier; his Kamalganj class is not listed any more.
+    const load = (await owner.get(`/teachers/staff/${staff.Virendra}?session_id=1`)).data;
+    expect(load.class_teacher_of).toEqual([]);
+    expect(load.subjects).toEqual([]);
   });
 });

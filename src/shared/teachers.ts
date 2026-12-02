@@ -24,6 +24,13 @@ export interface TeacherClasses {
   /** Subject names to offer. */
   suggestions: string[];
 }
+/** One teacher's classes for a session: where they are class teacher, and what they teach. */
+export interface TeacherLoad {
+  staff: { id: number; name: string; branch_id: number };
+  class_teacher_of: { section_id: number; label: string }[];
+  subjects: { section_id: number; label: string; subject: string }[];
+}
+
 export interface MyTeaching {
   /** The staff member this login belongs to; null when it is not linked to one. */
   staff: { id: number; name: string; branch_id: number } | null;

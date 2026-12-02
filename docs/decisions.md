@@ -29,6 +29,28 @@ dashboard proper graphs, filters and reports.
   (`reports`), so attendance and others can add theirs later. Student reports (list, class
   strength, students who left) are new.
 
+## 2026-12-01 — Every user journey walked through on a fresh database
+
+Each role was walked through end to end at phone width on a database with only the migrations (as
+the live site starts): admin's first day (new password, staff, students, fee collection, logins,
+class teachers, exam, timetable, salary, reports, backup), the teacher's first sign-in by phone
+(check in, attendance, marks, fee list, leave), management approving the leave, and the accountant at
+the counter. No errors, dead ends or sideways scrolling. Smoothed on the way:
+
+- **Getting started** on the admin's home page for a new school: staff, logins, students, class
+  teachers, fee chart, each a link; it goes away when done or when hidden.
+- A new student with no roll number typed gets the next one in the section (teachers' lists and
+  marks entry go by roll number); it can still be changed.
+- A new login starts with the school being worked in ticked (saving used to fail until one was).
+- Date boxes no longer push past their column on narrow phones; "1 student" wording.
+
+## 2026-12-01 — Subject teachers mark attendance too
+
+Owner's request: a subject teacher marks attendance and enters marks in the classes they teach.
+Attendance is still one register per class per day, so whoever marks last (class teacher or a subject
+teacher, on the day itself) is the day's record, with their name shown. Fee reminders stay with the
+class teacher. Subject teachers can now be set from the teacher as well (Class teachers → By teacher).
+
 ## 2026-12-01 — Review of the teacher features
 
 An independent review found no way for a teacher to reach another class's or person's data, and

@@ -160,8 +160,8 @@ Every module exports a manifest so the shell can show it without hard-coding:
     Salaries are for the admin only.
   - **Accountant**: fees in their assigned school(s); can look students up but not edit them.
   - **Teacher** (owner's request, 2026-12-01): signs in with their phone number; linked to a staff
-    member. Their own classes only: attendance (today), marks (class teacher: every subject; subject
-    teacher: their subject), fee reminders of the class they are class teacher of, own leave, timetable,
+    member. Their own classes only: attendance (today, in every class they teach), marks (class teacher:
+    every subject; subject teacher: their subject), fee reminders of the class they are class teacher of, own leave, timetable,
     check in / check out on the app, own attendance, holidays and payslips.
     A teacher may also be given the accountant role (`users.extra_roles`). The admin sets class and
     subject teachers per session under Class teachers. See `docs/modules/teachers.md`.

@@ -198,8 +198,11 @@ studentRoutes.post('/students', requirePermission('students.edit'), async (c) =>
       }),
       db
         .prepare(
+          // With no roll number given, the next one in the section (it can be changed later).
           `INSERT INTO enrolments (student_id, session_id, branch_id, class_id, section_id, roll_no, admission_type, status, created_at, updated_at)
-           VALUES ((SELECT id FROM students WHERE admission_no = ?), ?, ?, ?, ?, ?, ?, 'studying', ?, ?)`,
+           VALUES ((SELECT id FROM students WHERE admission_no = ?1), ?2, ?3, ?4, ?5,
+                   COALESCE(?6, (SELECT COALESCE(MAX(roll_no), 0) + 1 FROM enrolments WHERE session_id = ?2 AND section_id = ?5)),
+                   ?7, 'studying', ?8, ?9)`,
         )
         .bind(
           admissionNo,
@@ -298,7 +301,9 @@ studentRoutes.post('/students/:id/enrolments', requirePermission('students.edit'
       db
         .prepare(
           `INSERT INTO enrolments (student_id, session_id, branch_id, class_id, section_id, roll_no, admission_type, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'studying', ?, ?)`,
+         VALUES (?1, ?2, ?3, ?4, ?5,
+                 COALESCE(?6, (SELECT COALESCE(MAX(roll_no), 0) + 1 FROM enrolments WHERE session_id = ?2 AND section_id = ?5)),
+                 ?7, 'studying', ?8, ?9)`,
         )
         .bind(
           id,

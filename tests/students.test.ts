@@ -443,3 +443,28 @@ describe('promotion to the next session', () => {
     expect(sessions.filter((s: any) => s.is_current).map((s: any) => s.name)).toEqual(['2027-28']);
   });
 });
+
+describe('roll numbers', () => {
+  it('gives the next roll number in the section when none is typed', async () => {
+    const first = await owner.post('/students', {
+      name: 'Chirag',
+      session_id: 1,
+      enrolment: await place(14, 1),
+    });
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    const c = await owner.post('/students', {
+      name: 'Chhavi',
+      session_id: 1,
+      enrolment: await place(14),
+    });
+    expect(c.status, JSON.stringify(c.data)).toBe(200);
+    expect((await owner.get(`/students/${c.data.id}`)).data.enrolments[0].roll_no).toBe(2);
+    // The first student of an empty section is roll 1.
+    const d = await owner.post('/students', {
+      name: 'Dinesh',
+      session_id: 1,
+      enrolment: await place(15),
+    });
+    expect((await owner.get(`/students/${d.data.id}`)).data.enrolments[0].roll_no).toBe(1);
+  });
+});
